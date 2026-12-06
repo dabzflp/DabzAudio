@@ -22,7 +22,6 @@
         "<li><strong>Lyric Book</strong> — write, store &amp; co-write lyrics with rhyme/rhythm help and AI Smart search</li>" +
         "<li><strong>Playback</strong> — share unreleased tracks privately for feedback</li>" +
         "<li><strong>Transfer files</strong> — send big files, folders and stems to other creatives</li>" +
-        "<li><strong>Drop Pilot</strong> (Pro) — a 21-day release campaign planner with pitches and a press kit</li>" +
         "<li><strong>Invoices</strong> &amp; <strong>Split Sheets</strong> — get paid and agree credits</li>" +
         "<li><strong>Gift an artist</strong> — send money to any artist by @username via Stripe</li>" +
         "<li><strong>Community Hub</strong> &amp; <strong>Studio Creative Assets</strong></li>" +
@@ -97,18 +96,6 @@
         "<li>Enter the recipient's <strong>email</strong> and we send them the download link, or <strong>copy the link</strong> and share it yourself.</li>" +
         "<li>Transfers <strong>expire automatically after 7 days</strong> and are then deleted. You can also delete one early to switch its link off.</li>" +
         "</ul><a href='/lyric-book/index.html'>Open the Lyric Book →</a>"
-    },
-    {
-      id: "droppilot",
-      keywords: ["drop pilot", "droppilot", "lyric book pro", "campaign", "release plan", "rollout", "epk", "press kit", "pitch", "pitches", "ai credits", "top up", "8.99", "promo plan"],
-      answer:
-        "<strong>Drop Pilot</strong> is part of <strong>Lyric Book Pro</strong>. It turns one release into a <strong>21-day content plan</strong>, with pitch drafts for playlists and press, a content calendar and a shareable press kit (EPK)." +
-        "<ul>" +
-        "<li><strong>Pro</strong> is <strong>£8.99/month</strong> or <strong>£98.89/year in GBP</strong> and includes a monthly pool of <strong>AI credits</strong>. Other currencies use the GBP equivalent shown at checkout.</li>" +
-        "<li>Need more? You can buy <strong>credit packs</strong> that never expire.</li>" +
-        "<li>It plans your rollout only. It <strong>doesn't analyse your audio or distribute your music</strong>, and it can't promise results.</li>" +
-        "<li>If Pro ends, your campaigns stay viewable (read-only) and Lyric Book carries on as a normal plan.</li>" +
-        "</ul><a href='/lyric-book/subscription.html'>See the Pro plan →</a>"
     },
     {
       id: "playback",

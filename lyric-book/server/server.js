@@ -38,9 +38,8 @@ import { initCollab, revokeCollabAccess, revokeUserSessions } from "./collab.js"
 import { registerPaymentRoutes, stripeWebhookHandler } from "./payments.js";
 import { registerInvoiceRoutes } from "./invoices.js";
 import { registerPaystackRoutes, paystackWebhookHandler } from "./paystack.js";
-import { registerSubscriptionRoutes, isProUser } from "./subscriptions.js";
+import { registerSubscriptionRoutes, hasMonthlyAIAllowance } from "./subscriptions.js";
 import { registerCreditRoutes } from "./credits.js";
-import { registerDropPilotRoutes } from "./droppilot.js";
 import { registerContractRoutes } from "./contracts.js";
 import { registerAIRoutes } from "./ai.js";
 import { registerPlaybackRoutes } from "./playback.js";
@@ -109,15 +108,14 @@ registerPaystackRoutes(app);
 // Lyric Book membership billing; separate from Stripe Connect artist payouts.
 registerSubscriptionRoutes(app);
 
-// Pro tier: AI credits and the Drop Pilot bridge.
-registerCreditRoutes(app, { isProUser });
-registerDropPilotRoutes(app, { isProUser });
+// Subscription-based monthly AI credits and optional top-ups.
+registerCreditRoutes(app, { hasMonthlyAIAllowance });
 
 // Music contracts — create/store contracts and signers.
 registerContractRoutes(app);
 
 // AI Assistant — shares the global AI credit pool (lb_credits / lb_ai_usage).
-registerAIRoutes(app, { isProUser });
+registerAIRoutes(app, { hasMonthlyAIAllowance });
 
 // Playback routes are additive and use their own lb_playback_* tables.
 registerPlaybackRoutes(app);

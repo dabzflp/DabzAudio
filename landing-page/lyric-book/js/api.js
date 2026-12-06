@@ -56,8 +56,8 @@
     bar.setAttribute("aria-live", "polite");
 
     const text = total <= 0
-      ? "Out of AI credits (0 left across Lyric Book & Drop Pilot)."
-      : `Low AI credits: ${total} credit${total === 1 ? "" : "s"} left across Lyric Book & Drop Pilot.`;
+      ? "Out of Lyric Book AI credits."
+      : `Low Lyric Book AI credits: ${total} credit${total === 1 ? "" : "s"} left.`;
 
     const onSubPage = /\/subscription\.html$/i.test(location.pathname);
     bar.replaceChildren();
@@ -69,8 +69,8 @@
     actions.className = "lb-low-credit-actions";
 
     const cta = document.createElement("a");
-    cta.href = onSubPage ? "#proPanel" : "subscription.html#proPanel";
-    cta.textContent = "Top up credits";
+    cta.href = onSubPage ? "#aiCreditsPanel" : "subscription.html#aiCreditsPanel";
+    cta.textContent = "View AI credits";
 
     const close = document.createElement("button");
     close.type = "button";

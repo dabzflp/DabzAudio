@@ -459,16 +459,16 @@ ALTER TABLE lb_transfers ADD COLUMN IF NOT EXISTS download_count INTEGER NOT NUL
 ALTER TABLE lb_transfers ADD COLUMN IF NOT EXISTS last_notified_at TIMESTAMPTZ;
 
 -- ---------------------------------------------------------------------
--- Pro tier + AI credits (Drop Pilot, premium models)
--- tier is separate from plan: plan = billing period (monthly/annual),
--- tier = what the subscription unlocks (standard / pro).
+-- Legacy subscription tier metadata and Lyric Book AI credits.
+-- New subscriptions use Standard; the legacy tier column is retained so old
+-- billing records and webhook events remain readable.
 -- ---------------------------------------------------------------------
 ALTER TABLE lb_subscriptions ADD COLUMN IF NOT EXISTS tier TEXT NOT NULL DEFAULT 'standard';
 DO $$ BEGIN
   ALTER TABLE lb_subscriptions ADD CONSTRAINT lb_subscription_tier CHECK (tier IN ('standard', 'pro'));
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
--- Current balances. monthly_credits is the Pro allowance for monthly_period
+-- Current balances. monthly_credits is the membership allowance for monthly_period
 -- (YYYY-MM) and does not roll over; purchased_credits never expire.
 CREATE TABLE IF NOT EXISTS lb_credits (
   user_id BIGINT PRIMARY KEY REFERENCES lb_users(id) ON DELETE CASCADE,

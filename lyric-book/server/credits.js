@@ -1,7 +1,7 @@
 /**
  * credits.js — AI credit balances, spending and top-up packs.
  *
- * Two buckets: the Pro monthly allowance (resets each calendar month, no
+ * Two buckets: the Standard monthly allowance (resets each calendar month, no
  * rollover) and purchased credits (never expire). Spending drains the monthly
  * bucket first. All balance changes run in one transaction with the row locked,
  * so two parallel requests can never overspend.
@@ -13,7 +13,7 @@ import { rateLimit } from "./rate-limit.js";
 import { stripe, giftCurrencies } from "./payments.js";
 import { paystackEnabled, paystackInitTransaction, paystackVerify } from "./paystack.js";
 import { paymentProviderForCountry } from "./country-routing.js";
-import { CREDIT_PACKS, PRO_MONTHLY_ALLOWANCE, LOW_CREDIT_THRESHOLD, CREDIT_COSTS, MODEL_TIERS, creditCost } from "./pricing.js";
+import { CREDIT_PACKS, STANDARD_MONTHLY_AI_CREDITS, LOW_CREDIT_THRESHOLD, CREDIT_COSTS, MODEL_TIERS, creditCost } from "./pricing.js";
 
 function appBase() {
   const configured = (process.env.APP_BASE_URL || "https://dabzaudio.com").replace(/\/$/, "");
@@ -22,22 +22,22 @@ function appBase() {
 
 const period = () => new Date().toISOString().slice(0, 7);
 
-async function lockedRow(client, userId, isPro) {
+async function lockedRow(client, userId, hasMonthlyAllowance) {
   await client.query("INSERT INTO lb_credits (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [userId]);
   const { rows } = await client.query("SELECT * FROM lb_credits WHERE user_id = $1 FOR UPDATE", [userId]);
   let row = rows[0];
   const now = period();
-  if (isPro && row.monthly_period !== now) {
+  if (hasMonthlyAllowance && row.monthly_period !== now) {
     const upd = await client.query(
       "UPDATE lb_credits SET monthly_credits = $2, monthly_period = $3, updated_at = NOW() WHERE user_id = $1 RETURNING *",
-      [userId, PRO_MONTHLY_ALLOWANCE, now]
+      [userId, STANDARD_MONTHLY_AI_CREDITS, now]
     );
     await client.query(
       "INSERT INTO lb_credit_ledger (user_id, kind, amount, bucket, ref) VALUES ($1,'allowance',$2,'monthly',$3)",
-      [userId, PRO_MONTHLY_ALLOWANCE, now]
+      [userId, STANDARD_MONTHLY_AI_CREDITS, now]
     );
     row = upd.rows[0];
-  } else if (!isPro && row.monthly_credits > 0 && row.monthly_period !== now) {
+  } else if (!hasMonthlyAllowance && row.monthly_credits > 0 && row.monthly_period !== now) {
     // Allowance from a past month that was never used is gone.
     const upd = await client.query(
       "UPDATE lb_credits SET monthly_credits = 0, updated_at = NOW() WHERE user_id = $1 RETURNING *",
@@ -48,27 +48,27 @@ async function lockedRow(client, userId, isPro) {
   return row;
 }
 
-function shape(row, isPro) {
-  const monthly = isPro ? row.monthly_credits : 0;
+function shape(row, hasMonthlyAllowance) {
+  const monthly = hasMonthlyAllowance ? row.monthly_credits : 0;
   const total = monthly + row.purchased_credits;
-  const low = (isPro || row.purchased_credits > 0) && total <= LOW_CREDIT_THRESHOLD;
+  const low = (hasMonthlyAllowance || row.purchased_credits > 0) && total <= LOW_CREDIT_THRESHOLD;
   return {
     monthly,
     purchased: row.purchased_credits,
     total,
-    allowance: PRO_MONTHLY_ALLOWANCE,
+    allowance: STANDARD_MONTHLY_AI_CREDITS,
     lowThreshold: LOW_CREDIT_THRESHOLD,
     low
   };
 }
 
-export async function getBalance(userId, isPro) {
+export async function getBalance(userId, hasMonthlyAllowance) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const row = await lockedRow(client, userId, isPro);
+    const row = await lockedRow(client, userId, hasMonthlyAllowance);
     await client.query("COMMIT");
-    return shape(row, isPro);
+    return shape(row, hasMonthlyAllowance);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     throw err;
@@ -78,17 +78,17 @@ export async function getBalance(userId, isPro) {
 }
 
 /** Takes `cost` credits (monthly first). Returns {parts, balance} or throws code INSUFFICIENT. */
-export async function spendCredits(userId, isPro, cost, ref) {
+export async function spendCredits(userId, hasMonthlyAllowance, cost, ref) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const row = await lockedRow(client, userId, isPro);
-    const monthly = isPro ? row.monthly_credits : 0;
+    const row = await lockedRow(client, userId, hasMonthlyAllowance);
+    const monthly = hasMonthlyAllowance ? row.monthly_credits : 0;
     if (monthly + row.purchased_credits < cost) {
       await client.query("ROLLBACK");
       const err = new Error("Not enough credits.");
       err.code = "INSUFFICIENT";
-      err.balance = shape(row, isPro);
+      err.balance = shape(row, hasMonthlyAllowance);
       throw err;
     }
     const fromMonthly = Math.min(monthly, cost);
@@ -102,7 +102,7 @@ export async function spendCredits(userId, isPro, cost, ref) {
     if (fromMonthly) await client.query("INSERT INTO lb_credit_ledger (user_id, kind, amount, bucket, ref) VALUES ($1,'spend',$2,'monthly',$3)", [userId, -fromMonthly, ref]);
     if (fromPurchased) await client.query("INSERT INTO lb_credit_ledger (user_id, kind, amount, bucket, ref) VALUES ($1,'spend',$2,'purchased',$3)", [userId, -fromPurchased, ref]);
     await client.query("COMMIT");
-    return { parts: { monthly: fromMonthly, purchased: fromPurchased }, balance: shape(upd.rows[0], isPro) };
+    return { parts: { monthly: fromMonthly, purchased: fromPurchased }, balance: shape(upd.rows[0], hasMonthlyAllowance) };
   } catch (err) {
     if (err.code !== "INSUFFICIENT") await client.query("ROLLBACK").catch(() => {});
     throw err;
@@ -112,11 +112,11 @@ export async function spendCredits(userId, isPro, cost, ref) {
 }
 
 /** Gives back exactly what spendCredits took, when the model call failed. */
-export async function refundCredits(userId, isPro, parts, ref) {
+export async function refundCredits(userId, hasMonthlyAllowance, parts, ref) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await lockedRow(client, userId, isPro);
+    await lockedRow(client, userId, hasMonthlyAllowance);
     const upd = await client.query(
       `UPDATE lb_credits
           SET monthly_credits = monthly_credits + $2, purchased_credits = purchased_credits + $3, updated_at = NOW()
@@ -126,7 +126,7 @@ export async function refundCredits(userId, isPro, parts, ref) {
     if (parts.monthly) await client.query("INSERT INTO lb_credit_ledger (user_id, kind, amount, bucket, ref) VALUES ($1,'refund',$2,'monthly',$3)", [userId, parts.monthly, ref]);
     if (parts.purchased) await client.query("INSERT INTO lb_credit_ledger (user_id, kind, amount, bucket, ref) VALUES ($1,'refund',$2,'purchased',$3)", [userId, parts.purchased, ref]);
     await client.query("COMMIT");
-    return shape(upd.rows[0], isPro);
+    return shape(upd.rows[0], hasMonthlyAllowance);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     throw err;
@@ -172,7 +172,7 @@ export function packCatalog() {
 
 export function pricingCatalog() {
   return {
-    allowance: PRO_MONTHLY_ALLOWANCE,
+    allowance: STANDARD_MONTHLY_AI_CREDITS,
     lowThreshold: LOW_CREDIT_THRESHOLD,
     costs: Object.fromEntries(Object.keys(CREDIT_COSTS).map((a) => [a, {
       standard: creditCost(a, "standard")
@@ -182,11 +182,15 @@ export function pricingCatalog() {
   };
 }
 
-export function registerCreditRoutes(app, { isProUser }) {
+export function registerCreditRoutes(app, { hasMonthlyAIAllowance }) {
   app.get("/api/credits", requireAuth, async (req, res) => {
     try {
-      const pro = await isProUser(req.user.id);
-      res.json({ pro, balance: await getBalance(req.user.id, pro), ...pricingCatalog() });
+      const hasMonthlyAllowance = await hasMonthlyAIAllowance(req.user.id);
+      res.json({
+        hasMonthlyAllowance,
+        balance: await getBalance(req.user.id, hasMonthlyAllowance),
+        ...pricingCatalog()
+      });
     } catch (err) {
       console.error("Credits error:", err);
       res.status(500).json({ error: "Could not load your credits." });
@@ -198,7 +202,9 @@ export function registerCreditRoutes(app, { isProUser }) {
     const packId = String(req.body?.pack || "");
     if (!pack) return res.status(400).json({ error: "Choose a credit pack." });
     try {
-      if (!(await isProUser(req.user.id))) return res.status(403).json({ error: "Credit packs are available on the Pro plan." });
+      if (!(await hasMonthlyAIAllowance(req.user.id))) {
+        return res.status(403).json({ error: "An active Lyric Book trial or membership is required to buy AI credit packs." });
+      }
       const { rows } = await pool.query("SELECT email, country_code FROM lb_users WHERE id = $1", [req.user.id]);
       if (!rows.length) return res.status(404).json({ error: "Account not found." });
       const provider = paymentProviderForCountry(rows[0].country_code);
@@ -236,7 +242,7 @@ export function registerCreditRoutes(app, { isProUser }) {
           price_data: {
             currency,
             unit_amount: pack.usd,
-            product_data: { name: `Drop Pilot AI credits — ${pack.credits}` }
+            product_data: { name: `Lyric Book AI credits — ${pack.credits}` }
           }
         }],
         metadata: { creditReference: reference, creditUserId: String(req.user.id) },
@@ -258,8 +264,8 @@ export function registerCreditRoutes(app, { isProUser }) {
       const tx = await paystackVerify(reference);
       if (tx.status !== "success") return res.status(409).json({ error: "Payment is not confirmed yet." });
       await fulfilCreditOrder(reference);
-      const pro = await isProUser(req.user.id);
-      res.json({ ok: true, balance: await getBalance(req.user.id, pro) });
+      const hasMonthlyAllowance = await hasMonthlyAIAllowance(req.user.id);
+      res.json({ ok: true, balance: await getBalance(req.user.id, hasMonthlyAllowance) });
     } catch (err) {
       console.error("Credit verify error:", err);
       res.status(500).json({ error: "Could not verify the payment." });

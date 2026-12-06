@@ -5,43 +5,22 @@ import { rateLimit } from "./rate-limit.js";
 import { stripe, giftCurrencies } from "./payments.js";
 import { paystackEnabled, paystackInitPlanTransaction, paystackDisableSubscription, paystackVerify } from "./paystack.js";
 import { paymentProviderForCountry } from "./country-routing.js";
-import { getTierPrices, TIERS } from "./pricing.js";
+import { getSubscriptionPrices } from "./pricing.js";
 
-const TIER_LABEL = { standard: "DabzAudio Lyric Book", pro: "DabzAudio Lyric Book Pro" };
+const SUBSCRIPTION_LABEL = "DabzAudio Lyric Book";
 
-function stripePrice(tier, currency, plan, prices) {
+function stripePrice(currency, plan, prices) {
   if (currency === "ngn") return null;
-  return prices[tier]?.[currency]?.[plan] ?? null;
+  return prices[currency]?.[plan] ?? null;
 }
 
-function paystackPlanCode(tier, plan) {
+function paystackPlanCode(plan) {
   const suffix = plan === "annual" ? "ANNUAL" : "MONTHLY";
-  return tier === "pro"
-    ? process.env[`PAYSTACK_LYRIC_PRO_${suffix}_PLAN_CODE`]
-    : process.env[`PAYSTACK_LYRIC_${suffix}_PLAN_CODE`];
+  return process.env[`PAYSTACK_LYRIC_${suffix}_PLAN_CODE`];
 }
 
 function majorUnits(prices) {
   return Object.fromEntries(Object.entries(prices).map(([cur, p]) => [cur, { monthly: p.monthly / 100, annual: p.annual / 100 }]));
-}
-
-// Pro includes paid, grandfathered, and explicitly unlimited accounts.
-export function proActive(row) {
-  return row?.billing_exempt === true || row?.unlimited_access === true || (
-    row?.tier === "pro" && ["active", "past_due"].includes(row.status) &&
-    (!row.current_period_end || new Date(row.current_period_end).getTime() > Date.now())
-  );
-}
-
-export async function isProUser(userId) {
-  const { rows } = await pool.query(
-    `SELECT u.billing_exempt, u.unlimited_access, s.tier, s.status, s.current_period_end
-       FROM lb_users u LEFT JOIN lb_subscriptions s ON s.user_id = u.id WHERE u.id = $1`,
-    [userId]
-  );
-  const row = rows[0];
-  if (!row) return false;
-  return proActive(row);
 }
 
 function appBase() {
@@ -53,16 +32,20 @@ function trialActive(row) {
   return row?.status === "trialing" && row.trial_ends_at && new Date(row.trial_ends_at).getTime() > Date.now();
 }
 
-function hasAccess(row) {
+export function subscriptionHasAccess(row) {
   if (row?.unlimited_access || row?.billing_exempt) return true;
   if (trialActive(row)) return true;
   return ["active", "past_due"].includes(row?.status) &&
     (!row.current_period_end || new Date(row.current_period_end).getTime() > Date.now());
 }
 
+export async function hasMonthlyAIAllowance(userId) {
+  return subscriptionHasAccess(await billingRow(userId));
+}
+
 async function billingRow(userId) {
   const { rows } = await pool.query(
-    `SELECT u.email, u.country_code, u.billing_exempt, u.unlimited_access, s.status, s.plan, s.tier, s.currency, s.provider,
+    `SELECT u.email, u.country_code, u.billing_exempt, u.unlimited_access, s.status, s.plan, s.currency, s.provider,
             s.trial_started_at, s.trial_ends_at, s.current_period_end,
             s.cancel_at_period_end
        FROM lb_users u
@@ -78,39 +61,35 @@ export function registerSubscriptionRoutes(app) {
     try {
       const row = await billingRow(req.user.id);
       if (!row) return res.status(404).json({ error: "Account not found." });
-      const tierPrices = await getTierPrices();
+      const subscriptionPrices = await getSubscriptionPrices();
       const stripeEnabled = !!stripe;
-      const stripeCurrencies = giftCurrencies().filter((currency) => tierPrices.prices.standard[currency] && currency !== "ngn");
-      const paystackReady = (tier) => !!(paystackPlanCode(tier, "monthly") && paystackPlanCode(tier, "annual"));
+      const stripeCurrencies = giftCurrencies().filter((currency) => subscriptionPrices.prices[currency] && currency !== "ngn");
       const paymentProvider = paymentProviderForCountry(row.country_code);
       res.json({
         billingExempt: !!row.billing_exempt,
         unlimitedAccess: !!row.unlimited_access,
-        hasAccess: hasAccess(row),
+        hasAccess: subscriptionHasAccess(row),
         countryCode: row.country_code,
         paymentProvider,
         status: row.unlimited_access ? "unlimited" : row.billing_exempt ? "grandfathered" : row.status || "trialing",
         plan: row.plan || null,
-        tier: row.tier || "standard",
-        proActive: await isProUser(req.user.id),
         currency: row.currency || null,
         provider: row.provider || null,
         trialStartedAt: row.trial_started_at || null,
         trialEndsAt: row.trial_ends_at || null,
         currentPeriodEnd: row.current_period_end || null,
         cancelAtPeriodEnd: !!row.cancel_at_period_end,
-        prices: majorUnits(tierPrices.prices.standard),
-        proPrices: majorUnits(tierPrices.prices.pro),
-        fxAvailable: tierPrices.fxAvailable,
-        fxRateDate: tierPrices.fxRateDate,
+        prices: majorUnits(subscriptionPrices.prices),
+        fxAvailable: subscriptionPrices.fxAvailable,
+        fxRateDate: subscriptionPrices.fxRateDate,
         currencies: {
           stripe: paymentProvider === "stripe" ? stripeCurrencies : [],
           paystack: paymentProvider === "paystack" ? ["ngn"] : []
         },
         providers: {
           stripe: paymentProvider === "stripe" && stripeEnabled && stripeCurrencies.length > 0,
-          paystack: paymentProvider === "paystack" && paystackEnabled() && paystackReady("standard"),
-          paystackPro: paymentProvider === "paystack" && paystackEnabled() && paystackReady("pro")
+          paystack: paymentProvider === "paystack" && paystackEnabled() &&
+            !!(paystackPlanCode("monthly") && paystackPlanCode("annual"))
         }
       });
     } catch (err) {
@@ -121,26 +100,26 @@ export function registerSubscriptionRoutes(app) {
 
   app.post("/api/subscription/checkout", requireAuth, rateLimit({ windowMs: 15 * 60 * 1000, max: 8 }), async (req, res) => {
     const plan = req.body?.plan;
-    const tier = req.body?.tier === undefined ? "standard" : String(req.body.tier);
     const currency = String(req.body?.currency || "").toLowerCase();
     if (!(["monthly", "annual"].includes(plan))) return res.status(400).json({ error: "Choose a monthly or annual plan." });
-    if (!TIERS.includes(tier)) return res.status(400).json({ error: "Choose a valid plan." });
+    if (req.body?.tier !== undefined && String(req.body.tier) !== "standard") {
+      return res.status(400).json({ error: "Only the Lyric Book Standard membership is available." });
+    }
     try {
       const row = await billingRow(req.user.id);
       if (!row) return res.status(404).json({ error: "Account not found." });
       if (row.unlimited_access) {
         return res.status(409).json({ error: "This account already has unlimited feature access." });
       }
-      if (row.billing_exempt && tier !== "pro") return res.status(409).json({ error: "This account already has grandfathered access." });
-      const upgrading = tier === "pro" && hasAccess(row) && row.status !== "trialing" && row.tier !== "pro";
-      if (tier === "pro" && proActive(row)) return res.status(409).json({ error: "You already have Pro." });
-      if (!upgrading && hasAccess(row) && row.status !== "trialing") return res.status(409).json({ error: "Your subscription already has access." });
+      if (subscriptionHasAccess(row) && row.status !== "trialing") {
+        return res.status(409).json({ error: "Your subscription already has access." });
+      }
 
       const paymentProvider = paymentProviderForCountry(row.country_code);
       if (paymentProvider === "paystack") {
         if (currency !== "ngn") return res.status(400).json({ error: "Nigerian accounts use Paystack and NGN pricing." });
         if (!paystackEnabled()) return res.status(503).json({ error: "Naira subscriptions are not configured yet." });
-        const planCode = paystackPlanCode(tier, plan);
+        const planCode = paystackPlanCode(plan);
         if (!planCode) return res.status(503).json({ error: "Paystack subscription plan codes are not configured." });
         const reference = `lbsub_${req.user.id}_${crypto.randomBytes(12).toString("hex")}`;
         const transaction = await paystackInitPlanTransaction({
@@ -148,7 +127,7 @@ export function registerSubscriptionRoutes(app) {
           planCode,
           reference,
           callbackUrl: `${appBase()}/subscription.html?checkout=paystack&reference=${encodeURIComponent(reference)}`,
-          metadata: { subscriptionUserId: String(req.user.id), subscriptionPlan: plan, subscriptionTier: tier, subscriptionCurrency: "ngn" }
+          metadata: { subscriptionUserId: String(req.user.id), subscriptionPlan: plan, subscriptionTier: "standard", subscriptionCurrency: "ngn" }
         });
         await pool.query(
           `UPDATE lb_subscriptions
@@ -161,26 +140,20 @@ export function registerSubscriptionRoutes(app) {
       }
 
       if (currency === "ngn") return res.status(400).json({ error: "NGN subscriptions are available only to Nigerian accounts." });
-      const tierPrices = await getTierPrices();
-      if (currency !== "gbp" && !tierPrices.fxAvailable) {
+      const subscriptionPrices = await getSubscriptionPrices();
+      if (currency !== "gbp" && !subscriptionPrices.fxAvailable) {
         return res.status(503).json({ error: "Currency conversion rates are temporarily unavailable. Choose GBP or try again later." });
       }
-      if (stripePrice(tier, currency, plan, tierPrices.prices) === null || !giftCurrencies().includes(currency)) {
+      if (stripePrice(currency, plan, subscriptionPrices.prices) === null || !giftCurrencies().includes(currency)) {
         return res.status(400).json({ error: "Choose a currency supported for Lyric Book subscriptions." });
       }
       if (!stripe) return res.status(503).json({ error: "Card subscriptions are not configured yet." });
-      const amount = stripePrice(tier, currency, plan, tierPrices.prices);
-      const metadata = { billingUserId: String(req.user.id), plan, tier, currency };
-      // Reuse the Stripe customer on upgrades so unused time credited from the
-      // old subscription is applied to the first Pro invoice.
-      const { rows: existing } = await pool.query("SELECT stripe_customer_id FROM lb_subscriptions WHERE user_id = $1", [req.user.id]);
-      const customerRef = upgrading && existing[0]?.stripe_customer_id
-        ? { customer: existing[0].stripe_customer_id }
-        : { customer_email: row.email };
+      const amount = stripePrice(currency, plan, subscriptionPrices.prices);
+      const metadata = { billingUserId: String(req.user.id), plan, tier: "standard", currency };
       const session = await stripe.checkout.sessions.create({
         mode: "subscription",
         payment_method_collection: "always",
-        ...customerRef,
+        customer_email: row.email,
         client_reference_id: String(req.user.id),
         line_items: [{
           quantity: 1,
@@ -188,7 +161,7 @@ export function registerSubscriptionRoutes(app) {
             currency,
             unit_amount: amount,
             recurring: { interval: plan === "annual" ? "year" : "month" },
-            product_data: { name: TIER_LABEL[tier] }
+            product_data: { name: SUBSCRIPTION_LABEL }
           }
         }],
         metadata,
@@ -227,15 +200,14 @@ export function registerSubscriptionRoutes(app) {
         return res.status(409).json({ error: "Payment is not confirmed yet." });
       }
       const plan = metadata.subscriptionPlan || rows[0].plan || "monthly";
-      const tier = TIERS.includes(metadata.subscriptionTier) ? metadata.subscriptionTier : "standard";
       const periodInterval = plan === "annual" ? "1 year" : "1 month";
       await pool.query(
         `UPDATE lb_subscriptions
-            SET status = 'active', provider = 'paystack', currency = 'ngn', plan = $2, tier = $5,
+            SET status = 'active', provider = 'paystack', currency = 'ngn', plan = $2, tier = 'standard',
                 paystack_customer_code = COALESCE($3, paystack_customer_code),
                 current_period_end = NOW() + $4::interval, updated_at = NOW()
           WHERE user_id = $1`,
-        [req.user.id, plan, transaction.customer?.customer_code || null, periodInterval, tier]
+        [req.user.id, plan, transaction.customer?.customer_code || null, periodInterval]
       );
       res.json({ ok: true });
     } catch (err) {
@@ -284,7 +256,7 @@ export async function applyStripeSubscriptionEvent(subscription, checkoutSession
     ? new Date(subscription.current_period_end * 1000)
     : null;
   const customerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id;
-  const tier = TIERS.includes(metadata.tier) ? metadata.tier : "standard";
+  const tier = "standard";
   // A new subscription replaces the old one: end the previous Stripe subscription
   // with proration so the unused time is credited to the customer's balance.
   const { rows: previous } = await pool.query("SELECT stripe_subscription_id FROM lb_subscriptions WHERE user_id = $1", [userId]);

@@ -8,7 +8,7 @@ test("pricing catalog includes Lyric Book AI actions on the shared standard cred
   assert.deepEqual(catalog.costs.lyric_assistant, { standard: 1 });
   assert.deepEqual(catalog.costs.lyric_search, { standard: 1 });
   assert.deepEqual(catalog.costs.help_assistant, { standard: 1 });
-  assert.deepEqual(catalog.costs.campaign_generate, { standard: 10 });
+  assert.deepEqual(Object.keys(catalog.costs), ["lyric_assistant", "lyric_search", "help_assistant"]);
   assert.equal(catalog.lowThreshold, 20);
 });
 
@@ -17,7 +17,7 @@ test("runMeteredLyricAI deducts credits from global pool and logs usage on succe
   const spentBalance = { monthly: 119, purchased: 0, total: 119, allowance: 120 };
   const outcome = await runMeteredLyricAI({
     userId: 42,
-    isProUser: async () => true,
+    hasMonthlyAIAllowance: async () => true,
     action: "lyric_assistant",
     provider: "groq",
     inputChars: 80,
@@ -25,8 +25,8 @@ test("runMeteredLyricAI deducts credits from global pool and logs usage on succe
       onUsage({ input_tokens: 50, output_tokens: 100 });
       return { suggestions: [{ text: "Line", reason: "Fit" }] };
     },
-    spendFn: async (uid, pro, cost, ref) => {
-      calls.push({ kind: "spend", uid, pro, cost, ref });
+    spendFn: async (uid, hasMonthlyAllowance, cost, ref) => {
+      calls.push({ kind: "spend", uid, hasMonthlyAllowance, cost, ref });
       return { parts: { monthly: 1, purchased: 0 }, balance: spentBalance };
     },
     refundFn: async () => {
@@ -42,16 +42,17 @@ test("runMeteredLyricAI deducts credits from global pool and logs usage on succe
   assert.equal(outcome.credits, 1);
   assert.deepEqual(outcome.balance, spentBalance);
   assert.equal(calls[0].kind, "spend");
+  assert.equal(calls[0].hasMonthlyAllowance, true);
   assert.equal(calls[0].cost, 1);
   assert.equal(calls[1].kind, "query");
   assert.equal(calls[1].params[1], "lyric_assistant");
   assert.equal(calls[1].params[6], 1);
 });
 
-test("runMeteredLyricAI returns 402 PRO_REQUIRED for non-Pro users without purchased credits", async () => {
+test("runMeteredLyricAI requires a membership when no purchased credits remain", async () => {
   const res = await runMeteredLyricAI({
     userId: 7,
-    isProUser: async () => false,
+    hasMonthlyAIAllowance: async () => false,
     action: "lyric_search",
     provider: "groq",
     run: async () => {
@@ -67,14 +68,14 @@ test("runMeteredLyricAI returns 402 PRO_REQUIRED for non-Pro users without purch
 
   assert.equal(res.insufficient, true);
   assert.equal(res.status, 402);
-  assert.equal(res.body.code, "PRO_REQUIRED");
+  assert.equal(res.body.code, "SUBSCRIPTION_REQUIRED");
   assert.equal(res.body.needed, 1);
 });
 
-test("runMeteredLyricAI returns 402 INSUFFICIENT_CREDITS for Pro users at zero balance", async () => {
+test("runMeteredLyricAI returns 402 INSUFFICIENT_CREDITS for members at zero balance", async () => {
   const res = await runMeteredLyricAI({
     userId: 8,
-    isProUser: async () => true,
+    hasMonthlyAIAllowance: async () => true,
     action: "lyric_assistant",
     provider: "groq",
     run: async () => ({}),
@@ -97,7 +98,7 @@ test("runMeteredLyricAI refunds credits and marks failure when the model call th
   await assert.rejects(
     runMeteredLyricAI({
       userId: 9,
-      isProUser: async () => true,
+      hasMonthlyAIAllowance: async () => true,
       action: "lyric_assistant",
       provider: "groq",
       run: async () => {
@@ -107,8 +108,8 @@ test("runMeteredLyricAI refunds credits and marks failure when the model call th
         parts: { monthly: 1, purchased: 0 },
         balance: { monthly: 119, purchased: 0, total: 119, allowance: 120 }
       }),
-      refundFn: async (uid, pro, parts, ref) => {
-        refunded.push({ uid, pro, parts, ref });
+      refundFn: async (uid, hasMonthlyAllowance, parts, ref) => {
+        refunded.push({ uid, hasMonthlyAllowance, parts, ref });
         return { monthly: 120, purchased: 0, total: 120, allowance: 120 };
       },
       queryFn: async (sql, params) => {

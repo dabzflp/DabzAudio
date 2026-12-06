@@ -36,3 +36,12 @@ audio-llm/
 
 # Transfer a file local storage
 lyric-book/server/.transfers/
+
+# Preserve local build/data artifacts from the retired Drop Pilot workspace
+/Drop-Pilot/.states/
+/Drop-Pilot/.venv/
+/Drop-Pilot/.web/
+/Drop-Pilot/**/__pycache__/
+/Drop-Pilot/**/*.db
+/Drop-Pilot/**/node_modules/
+/Drop-Pilot/**/.env

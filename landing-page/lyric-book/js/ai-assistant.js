@@ -29,7 +29,7 @@
     document.getElementById("aiCreditsBadge"),
     document.getElementById("aiPopoverCreditsBadge")
   ].filter(Boolean);
-  let knownPro = null;
+  let hasMonthlyAllowance = false;
   let knownBalance = null;
 
   function renderCreditBadges() {
@@ -37,13 +37,13 @@
     const total = Number(knownBalance.total || 0);
     const label = total > 0
       ? `${total} credit${total === 1 ? "" : "s"} · 1/use`
-      : (knownPro ? "0 credits" : "Pro · AI credits");
+      : (hasMonthlyAllowance ? "0 credits" : "Subscribe for AI credits");
     creditBadges.forEach((el) => {
       el.textContent = label;
       el.classList.toggle("is-empty", total <= 0);
       el.title = total > 0
-        ? `Shared AI credit pool (${total} left across Lyric Book AI and Drop Pilot)`
-        : "Lyric Book AI uses the shared Pro AI credit pool";
+        ? `Lyric Book AI credit balance: ${total} remaining`
+        : "A trial or Standard membership includes monthly Lyric Book AI credits";
       el.hidden = false;
     });
   }
@@ -51,7 +51,7 @@
   async function refreshCredits() {
     try {
       const data = await window.LB.apiFetch("/api/credits");
-      knownPro = !!data.pro;
+      hasMonthlyAllowance = !!data.hasMonthlyAllowance;
       if (data.balance) knownBalance = data.balance;
       renderCreditBadges();
     } catch { /* keep badge hidden if credits cannot be read */ }
@@ -59,7 +59,7 @@
 
   function syncCreditsFromPayload(payload) {
     if (!payload || !payload.balance) return;
-    if (payload.code === "PRO_REQUIRED") knownPro = false;
+    if (payload.code === "SUBSCRIPTION_REQUIRED") hasMonthlyAllowance = false;
     knownBalance = payload.balance;
     renderCreditBadges();
   }
@@ -69,8 +69,10 @@
     el.className = "msg err";
     if (err && err.status === 402) {
       const text = esc(err.message || "AI credits are required.");
-      const cta = err.code === "PRO_REQUIRED" ? "Upgrade to Pro" : "Top up credits";
-      el.innerHTML = `${text} <a href="subscription.html#proPanel">${cta} &rarr;</a>`;
+      const needsMembership = err.code === "SUBSCRIPTION_REQUIRED";
+      const cta = needsMembership ? "Choose a plan" : "Top up credits";
+      const target = needsMembership ? "#billingControls" : "#aiCreditsPanel";
+      el.innerHTML = `${text} <a href="subscription.html${target}">${cta} &rarr;</a>`;
       return;
     }
     el.textContent = err?.message || fallbackText;

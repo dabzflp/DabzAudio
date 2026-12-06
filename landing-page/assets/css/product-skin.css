@@ -565,14 +565,3 @@ html body.dabz-lite .tx-chips input {
 html body.dabz-lite .tx-bar { border-radius: 999px; }
 html[data-theme="light"] body.dabz-lite .tx-field textarea { background: rgba(255, 255, 255, 0.9); color: #111114; }
 html[data-theme="light"] body.dabz-lite .tx-bar { background: rgba(0, 0, 0, 0.06); }
-
-/* Pro plan + credit packs (Plan page) */
-.pro-panel { margin-top: 20px; }
-.pro-panel h2 { margin: 4px 0 8px; font-size: 1.5rem; }
-.pro-sub { margin: 18px 0 4px; font-size: 1rem; }
-.pro-packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; }
-.pro-pack { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 10px; border-radius: 18px; }
-.pro-pack b { font-size: 1.4rem; color: #ff7a1a; }
-.pro-pack small { opacity: .75; }
-
-.pro-tag { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: .62rem; font-weight: 700; letter-spacing: .06em; background: #ff7a1a; color: #1a0f05; vertical-align: 1px; }

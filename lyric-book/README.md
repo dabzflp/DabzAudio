@@ -30,8 +30,9 @@ Lyric Book API (this server, on Railway)  --->  PostgreSQL (Railway)
   `TRANSFER_DIR`; active transfer storage is capped at 2 GB by default.
 - **AI Assistant**: LangChain-powered lyric suggestions (improve line, rhyme
   analysis, ideas, ask), gated by the same lyric ownership/collaborator check
-  as the REST API. Groq is the production provider; Ollama is available for
-  local testing. Drop Pilot uses the same server-selected provider.
+  as the REST API. Standard membership and the 30-day trial include 120 monthly
+  Lyric Book AI credits. Purchased top-up credits never expire. Groq is the
+  production provider; Ollama is available for local testing.
 - **Membership**: new accounts receive 30 days of full Lyric Book access with
   no payment method required. Existing accounts are grandfathered. After the
   trial, monthly/annual subscriptions are paid through Stripe (USD/EUR) or
@@ -55,16 +56,17 @@ Lyric Book API (this server, on Railway)  --->  PostgreSQL (Railway)
   example with `openssl rand -hex 32`. Keep this key private and stable: changing
   it makes existing MFA secrets unreadable.
 - Run `npm run migrate` after deploying these security changes.
-- Grandfathered accounts (`billing_exempt`) include Pro features such as Drop
-  Pilot; `lb_users.unlimited_access` grants the same access without a
-  subscription. Both still use monthly AI credits and can buy top-ups when
-  those credits run out. Future paid features should use the shared `isProUser`
-  entitlement check; daily AI caps and security safeguards still apply.
+- Standard membership and the 30-day trial include monthly Lyric Book AI
+  credits. Grandfathered accounts (`billing_exempt`) and
+  `lb_users.unlimited_access` also receive the monthly allowance. Eligible
+  accounts can buy non-expiring top-ups. The legacy subscription `tier` column
+  remains for historical billing records; new checkout only creates Standard
+  subscriptions.
 
 ## Membership pricing
 
-- Standard is £5/month and Pro is £8.99/month; annual plans are 11× their
-  monthly amount. Stripe currencies are converted from GBP using the latest
+- Standard is £5/month; the annual plan is 11× the monthly amount. Stripe
+  currencies are converted from GBP using the latest
   Frankfurter exchange rates, cached for 24 hours, and rounded up to the
   smallest currency unit. Existing subscriptions keep their checkout currency
   and amount. Nigerian Paystack prices remain fixed in NGN.
@@ -128,28 +130,21 @@ npm start              # API + static frontend on http://localhost:4000
    uploads use `LB_UPLOAD_API_BASE` to call the Lyric Book service directly;
    this avoids Netlify's 26-second rewrite-proxy timeout. Production `CORS_ORIGIN`
    must allow the frontend origin for these direct uploads.
-6. The Lyric Book service is the metered AI gateway for both Lyric Book and
-   Drop Pilot. Set `NODE_ENV=production`, `LLM_PROVIDER=groq`, and
+6. The Lyric Book service is the metered AI gateway for Lyric Book. Set
+   `NODE_ENV=production`, `LLM_PROVIDER=groq`, and
    `GROQ_API_KEY` on the Lyric Book service; optionally set `GROQ_MODEL`
-   (defaults to `openai/gpt-oss-120b`). Verify model availability, limits and
-   pricing before launch. The separate Drop Pilot service does not call Groq
-   directly. Set `LYRICBOOK_API_URL` to the Lyric Book API base URL and
-   `LYRICBOOK_APP_URL` to the frontend URL there. Set `DROPPILOT_SERVICE_KEY`
-   and `DROPPILOT_SHARED_SECRET` to matching values on both services, and set
-   a separate private `DROPPILOT_SECRET_KEY` on Drop Pilot. On the Lyric Book
-   service, set `DROPPILOT_URL` to the Drop Pilot public URL. Keep all secrets
-   stable and private. An unset `LLM_PROVIDER` defaults to Groq in production;
-   unsupported providers and Ollama in production are rejected. There is no
-   mock fallback.
+   (defaults to `openai/gpt-oss-120b`). Optionally set
+   `LYRICBOOK_MONTHLY_AI_CREDITS` (defaults to 120). Verify model availability,
+   limits and pricing before launch. An unset `LLM_PROVIDER` defaults to Groq
+   in production; unsupported providers and Ollama in production are rejected.
+   There is no mock fallback.
 7. For local testing without calling Groq, set `LLM_PROVIDER=ollama` and run a local model:
    `brew install ollama && ollama pull llama3.2`. No API key, no rate limit,
    no network dependency — quality is a notch below the hosted providers, but
    it's ideal for iterating on prompts/UI. Optional `OLLAMA_MODEL` /
    `OLLAMA_BASE_URL` override the defaults (`llama3.2` / `http://localhost:11434`).
-   An unset `LLM_PROVIDER` defaults to Ollama outside production. The old
-   `DROPPILOT_STANDARD_PROVIDER` setting no longer selects a separate provider;
-   remove it from deployment configuration. AI is unavailable if the configured
-   provider or its credentials are unavailable.
+   An unset `LLM_PROVIDER` defaults to Ollama outside production. AI is
+   unavailable if the configured provider or its credentials are unavailable.
 8. For memberships, configure Stripe recurring checkout with `STRIPE_SECRET_KEY`
   and a verified `STRIPE_WEBHOOK_SECRET`. For Paystack NGN subscriptions, set
   `PAYSTACK_SECRET_KEY`, create monthly and annual plans in Paystack with

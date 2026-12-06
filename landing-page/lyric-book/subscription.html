@@ -34,8 +34,8 @@
       <div class="membership-status" id="membershipStatus" hidden></div>
       <div class="billing-controls" id="billingControls" hidden>
         <div class="plan-includes">
-          <strong>Every plan unlocks the full Lyric Book</strong>
-          <p>Keep your lyrics together, get AI assistance, collaborate in real time, and use rhyme and syllable tools.</p>
+          <strong>Standard unlocks the full Lyric Book</strong>
+          <p>Keep your lyrics together, get monthly Lyric Book AI credits, collaborate in real time, and use rhyme and syllable tools.</p>
         </div>
         <div class="membership-steps" aria-label="How membership works">
           <div><span>1</span><p><strong>Try it free</strong><small>30 days from sign-up. No card and no automatic charge.</small></p></div>
@@ -70,35 +70,17 @@
       </div>
       <div class="msg" id="billingMsg" role="status"></div>
     </section>
-    <section class="membership-panel pro-panel" id="proPanel" hidden>
-      <p class="playback-kicker">PRO</p>
-      <h2 id="proTitle">Lyric Book Pro</h2>
-      <p class="sub" id="proIntro">Everything in Lyric Book, plus Drop Pilot, your AI release-campaign planner, and a monthly pool of AI credits.</p>
-      <div id="proUpgrade" hidden>
-        <div class="billing-row">
-          <label class="gift-label">Currency <select id="proCurrency"></select></label>
-          <fieldset class="billing-period">
-            <legend>Billing period</legend>
-            <label class="plan-option"><input type="radio" name="proPeriod" value="monthly" checked /><span><strong>Monthly</strong><small id="proMonthly"></small></span></label>
-            <label class="plan-option"><input type="radio" name="proPeriod" value="annual" /><span><strong>Annual <em class="billing-save">one month free</em></strong><small id="proAnnual"></small></span></label>
-          </fieldset>
-        </div>
-        <div class="billing-price" id="proPrice"></div>
-        <button class="btn billing-submit" id="proBuy" type="button">Get Pro</button>
-        <p class="billing-note" id="proNote"></p>
-      </div>
-      <div id="proActive" hidden>
-        <div class="membership-status" id="proBalance"></div>
-        <div class="membership-actions"><button class="btn" id="proLaunch" type="button">Open Drop Pilot</button></div>
-        <h3 class="pro-sub">Need more credits?</h3>
-        <p class="billing-note" id="proCostNote"></p>
-        <div class="pro-packs" id="proPacks"></div>
-      </div>
-      <div class="msg" id="proMsg" role="status"></div>
+    <section class="membership-panel" id="aiCreditsPanel" hidden>
+      <p class="playback-kicker">LYRIC BOOK AI</p>
+      <h2>AI credits</h2>
+      <p class="sub" id="aiCreditsMessage"></p>
+      <div class="membership-status" id="aiCreditsBalance"></div>
+      <h3>Need more credits?</h3>
+      <p class="billing-note" id="aiCreditsNote"></p>
+      <div class="credit-packs" id="aiCreditPacks"></div>
+      <div class="msg" id="aiCreditsMsg" role="status"></div>
     </section>
   </main>
   <script src="js/subscription.js"></script>
-  <script src="js/droppilot-link.js"></script>
-  <script src="js/pro.js"></script>
 </body>
 </html>

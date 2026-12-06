@@ -9,7 +9,7 @@
  *  - The client can never choose the provider — that is fixed by the server's
  *    LLM_PROVIDER env var.
  *  - Every AI call shares the global AI credit pool (lb_credits / lb_ai_usage)
- *    with Drop Pilot: credits are reserved atomically before calling the model
+ *    with the credit ledger: credits are reserved atomically before calling the model
  *    and automatically refunded if the provider call fails.
  */
 import crypto from "crypto";
@@ -97,7 +97,7 @@ function sendAIError(res, err, fallbackMessage) {
  */
 export async function runMeteredLyricAI({
   userId,
-  isProUser,
+  hasMonthlyAIAllowance,
   action,
   provider,
   inputChars = 0,
@@ -114,18 +114,18 @@ export async function runMeteredLyricAI({
     throw err;
   }
 
-  const pro = await isProUser(userId);
+  const hasMonthlyAllowance = await hasMonthlyAIAllowance(userId);
   const ref = `lb_${action}_${crypto.randomBytes(6).toString("hex")}`;
 
   let spent;
   try {
-    spent = await spendFn(userId, pro, cost, ref);
+    spent = await spendFn(userId, hasMonthlyAllowance, cost, ref);
   } catch (err) {
     if (err.code === "INSUFFICIENT") {
       const hasPurchased = Number(err.balance?.purchased || 0) > 0;
-      const code = !pro && !hasPurchased ? "PRO_REQUIRED" : "INSUFFICIENT_CREDITS";
-      const message = code === "PRO_REQUIRED"
-        ? "Lyric Book AI uses the shared AI credit plan included with Pro. Upgrade to Pro in Plan to unlock monthly AI credits."
+      const code = !hasMonthlyAllowance && !hasPurchased ? "SUBSCRIPTION_REQUIRED" : "INSUFFICIENT_CREDITS";
+      const message = code === "SUBSCRIPTION_REQUIRED"
+        ? "A Lyric Book trial or Standard membership includes monthly AI credits. Choose a membership in Plan to continue."
         : "You are out of AI credits. Top up your credits in Plan to continue.";
       return {
         insufficient: true,
@@ -142,7 +142,7 @@ export async function runMeteredLyricAI({
     result = await run((meta) => { usageMeta = meta; });
   } catch (err) {
     try {
-      const refundedBalance = await refundFn(userId, pro, spent.parts, ref);
+      const refundedBalance = await refundFn(userId, hasMonthlyAllowance, spent.parts, ref);
       err.refunded = true;
       err.balance = refundedBalance;
     } catch (refundErr) {
@@ -167,7 +167,7 @@ export async function runMeteredLyricAI({
   return { insufficient: false, result, credits: cost, balance: spent.balance };
 }
 
-export function registerAIRoutes(app, { isProUser = async () => false } = {}) {
+export function registerAIRoutes(app, { hasMonthlyAIAllowance = async () => false } = {}) {
   app.post(
     "/api/lyrics/:id/assistant",
     requireAuth,
@@ -210,7 +210,7 @@ export function registerAIRoutes(app, { isProUser = async () => false } = {}) {
         const provider = getAIProvider();
         const metered = await runMeteredLyricAI({
           userId: req.user.id,
-          isProUser,
+          hasMonthlyAIAllowance,
           action: "lyric_assistant",
           provider,
           inputChars: request.length + songContext.selectedLyrics.length,
@@ -304,7 +304,7 @@ export function registerAIRoutes(app, { isProUser = async () => false } = {}) {
         const provider = getAIProvider();
         const metered = await runMeteredLyricAI({
           userId: req.user.id,
-          isProUser,
+          hasMonthlyAIAllowance,
           action: "help_assistant",
           provider,
           inputChars: question.length,
@@ -349,7 +349,7 @@ export function registerAIRoutes(app, { isProUser = async () => false } = {}) {
         const provider = getAIProvider();
         const metered = await runMeteredLyricAI({
           userId: req.user.id,
-          isProUser,
+          hasMonthlyAIAllowance,
           action: "lyric_search",
           provider,
           inputChars: query.length + lyrics.reduce((sum, l) => sum + (l.title?.length || 0) + (l.excerpt?.length || 0), 0),
