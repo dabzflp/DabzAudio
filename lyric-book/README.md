@@ -33,11 +33,11 @@ Lyric Book API (this server, on Railway)  --->  PostgreSQL (Railway)
   as the REST API. Standard membership and the 30-day trial include 120 monthly
   Lyric Book AI credits. Purchased top-up credits never expire. Groq is the
   production provider; Ollama is available for local testing.
-- **Vocal Engine**: upload a sung vocal of up to 60 seconds and either convert
-  it with ElevenLabs Voice Changer v2 singing mode or clean it with Voice
-  Isolator. Processed takes are private, downloadable, and cost 3 Lyric Book
-  AI credits per 10 seconds, rounded up. They are not added to Playback or
-  given public share links.
+- **Vocal Engine**: upload song audio of up to 60 seconds and either convert
+  its vocals with ElevenLabs Voice Changer v2 singing mode or clean background
+  noise with Voice Isolator. Results are private, downloadable, and cost 3
+  Lyric Book AI credits per 10 seconds, rounded up. They are not added to
+  Playback or given public share links.
 - **Membership**: new accounts receive 30 days of full Lyric Book access with
   no payment method required. Existing accounts are grandfathered. After the
   trial, monthly/annual subscriptions are paid through Stripe (USD/EUR) or

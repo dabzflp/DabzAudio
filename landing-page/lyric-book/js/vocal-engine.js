@@ -20,7 +20,7 @@
   const MODES = {
     voice_conversion: {
       action: "vocal_conversion",
-      description: "Convert your sung performance to a target voice while keeping its melody. Results vary by voice and singing style."
+      description: "Convert the vocals in your uploaded song to a target voice while keeping its melody. Results vary by voice and singing style."
     },
     vocal_isolation: {
       action: "vocal_isolation",
