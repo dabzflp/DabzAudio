@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>Vocal Engine | DabzAudio Lyric Book</title>
+  <meta name="description" content="Convert or clean a sung vocal and keep private, exportable takes in your Lyric Book account." />
+  <script src="../assets/js/theme.js"></script>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="../assets/css/dabz-glass.css" />
+  <link rel="stylesheet" href="../assets/css/theme.css" />
+  <link rel="stylesheet" href="../assets/css/product-skin.css" />
+  <link rel="stylesheet" href="css/ui.css" />
+  <link rel="stylesheet" href="css/vocal-engine.css" />
+  <link rel="icon" type="image/png" href="../assets/img/dabzaudiobck.png" />
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/brand-badge.js"></script>
+  <script src="js/vocal-engine.js" defer></script>
+</head>
+<body class="dabz-lite vocal-engine-body">
+  <header class="site-header" data-theme-slot>
+    <div class="brand">
+      <a class="logo-circle playback-logo" href="app.html" data-user-badge aria-label="Back to Lyric Book">DA</a>
+      <a class="brand-text vocal-brand-text" href="app.html">
+        <b>DabzAudio</b><small>Vocal Engine</small>
+      </a>
+    </div>
+    <a class="btn subtle small" href="app.html">Back to Lyric Book</a>
+  </header>
+
+  <main class="vocal-engine-page">
+    <section class="vocal-engine-hero">
+      <div>
+        <p class="playback-kicker">YOUR VOCAL WORKSPACE</p>
+        <h1>Vocal Engine</h1>
+        <p class="sub">Upload a sung take, create a voice-converted version or clean background noise, then download it for your song.</p>
+      </div>
+      <div class="vocal-credit-card" aria-live="polite">
+        <span class="vocal-credit-label">Lyric Book AI credits</span>
+        <strong id="vocalCreditBalance">Loading…</strong>
+        <a href="subscription.html#aiCreditsPanel">View or top up credits</a>
+      </div>
+    </section>
+
+    <div class="vocal-engine-layout">
+      <section class="vocal-panel vocal-process-panel" aria-labelledby="processVocalHeading">
+        <div class="vocal-panel-heading">
+          <div>
+            <p class="vocal-eyebrow">NEW VOCAL TAKE</p>
+            <h2 id="processVocalHeading">Process a recording</h2>
+          </div>
+          <span class="vocal-private-badge">Private to you</span>
+        </div>
+
+        <form id="vocalEngineForm">
+          <label class="vocal-field" for="vocalTitle">
+            <span>Take name <small>Optional</small></span>
+            <input id="vocalTitle" name="title" type="text" maxlength="120" placeholder="Name this version" />
+          </label>
+
+          <label class="vocal-field" for="processingMode">
+            <span>Processing</span>
+            <select id="processingMode" name="processingMode">
+              <option value="voice_conversion">Convert singing to another voice</option>
+              <option value="vocal_isolation">Clean background noise</option>
+            </select>
+          </label>
+          <p class="vocal-mode-description" id="vocalModeDescription" aria-live="polite"></p>
+
+          <div id="voiceConversionOptions">
+            <label class="vocal-field" for="voiceSelect">
+              <span>Target voice</span>
+              <select id="voiceSelect" name="voiceId" disabled>
+                <option value="">Loading available voices…</option>
+              </select>
+            </label>
+            <label class="vocal-field vocal-pitch-field" for="pitchShift">
+              <span>Pitch shift <output id="pitchShiftLabel" for="pitchShift">0 semitones</output></span>
+              <input id="pitchShift" name="pitchShiftSemitones" type="range" min="-12" max="12" step="1" value="0" />
+              <small class="vocal-help">Voice Changer v2 singing mode follows the source melody; this optional control transposes the result.</small>
+            </label>
+          </div>
+
+          <label class="vocal-field" for="vocalAudio">
+            <span>Upload vocal</span>
+            <input id="vocalAudio" name="audio" type="file" accept=".aac,.aiff,.flac,.m4a,.mp3,.ogg,.opus,.wav,.webm,audio/*" required />
+            <small class="vocal-help">Audio only · up to 60 seconds and 50 MB. A clean vocal recording gives the best conversion.</small>
+          </label>
+          <p class="vocal-file-status" id="vocalFileStatus" role="status" aria-live="polite">Choose a recording to see its duration and credit estimate.</p>
+
+          <p class="vocal-cost-estimate" id="vocalCostEstimate" aria-live="polite">Checking credit cost…</p>
+          <div class="vocal-form-actions">
+            <button class="btn" id="processVocalButton" type="submit" disabled>Process vocal</button>
+            <span class="vocal-form-status" id="vocalFormStatus" role="status" aria-live="polite"></span>
+          </div>
+          <p class="vocal-billing-note">3 credits per 10 seconds, rounded up. Credits are refunded if processing fails. Background-noise removal is not designed to separate vocals from a full instrumental mix.</p>
+        </form>
+      </section>
+
+      <section class="vocal-panel vocal-library-panel" aria-labelledby="savedTakesHeading">
+        <div class="vocal-panel-heading">
+          <div>
+            <p class="vocal-eyebrow">YOUR PRIVATE LIBRARY</p>
+            <h2 id="savedTakesHeading">Saved Takes</h2>
+          </div>
+          <button class="btn subtle small" id="refreshVocalTakesButton" type="button">Refresh</button>
+        </div>
+        <p class="vocal-library-intro">Processed vocals are saved to your account. Listen here or download a take to add it to your song. Nothing is added to Playback or shared publicly.</p>
+        <div id="vocalLibraryStatus" class="vocal-library-status" role="status" aria-live="polite">Loading your saved takes…</div>
+        <div id="vocalGenerationList" class="vocal-generation-list"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -149,6 +149,27 @@ ALTER TABLE lb_playback_tracks ADD COLUMN IF NOT EXISTS mix_settings JSONB NOT N
 CREATE INDEX IF NOT EXISTS idx_lb_playback_releases_user ON lb_playback_releases(user_id, position, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_lb_playback_tracks_release ON lb_playback_tracks(release_id, track_number);
 
+-- Private Vocal Engine outputs, owned by the account that requested them.
+CREATE TABLE IF NOT EXISTS lb_vocal_generations (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES lb_users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT 'Vocal take',
+  processing_mode TEXT NOT NULL CHECK (processing_mode IN ('voice_conversion', 'vocal_isolation')),
+  voice_id TEXT,
+  voice_name TEXT,
+  pitch_shift_semitones SMALLINT NOT NULL DEFAULT 0 CHECK (pitch_shift_semitones BETWEEN -12 AND 12),
+  duration_seconds INTEGER NOT NULL CHECK (duration_seconds BETWEEN 1 AND 60),
+  audio_data BYTEA NOT NULL,
+  audio_mime_type TEXT NOT NULL DEFAULT 'audio/mpeg',
+  file_size BIGINT NOT NULL CHECK (file_size BETWEEN 1 AND 52428800),
+  credits_charged INTEGER NOT NULL CHECK (credits_charged > 0),
+  provider_cost_estimate_usd NUMERIC(10,4) NOT NULL DEFAULT 0,
+  model_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_lb_vocal_generations_user_created
+  ON lb_vocal_generations(user_id, created_at DESC);
+
 -- AI Assistant audit log. Deliberately minimal: who asked, which lyric, which
 -- action, which provider, and when — never the request text or model reply,
 -- since the lyric itself already lives in lb_lyrics.

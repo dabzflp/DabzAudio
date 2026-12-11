@@ -1,0 +1,320 @@
+.vocal-engine-page {
+  width: min(100%, 1280px);
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) clamp(14px, 3vw, 32px) calc(56px + env(safe-area-inset-bottom, 0px));
+}
+
+.vocal-brand-text {
+  text-decoration: none;
+}
+
+.vocal-engine-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 26px;
+}
+
+.vocal-engine-hero h1 {
+  margin: 0;
+  color: var(--lb-text);
+  font-size: clamp(32px, 5vw, 48px);
+  line-height: 1;
+}
+
+.vocal-engine-hero .sub {
+  max-width: 650px;
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+.vocal-credit-card,
+.vocal-panel {
+  border: 1px solid var(--lb-border);
+  border-radius: 20px;
+  background: var(--lb-surface);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.15);
+}
+
+.vocal-credit-card {
+  display: grid;
+  min-width: 210px;
+  gap: 5px;
+  padding: 14px 18px;
+}
+
+.vocal-credit-label,
+.vocal-credit-card a,
+.vocal-help,
+.vocal-billing-note,
+.vocal-library-intro,
+.vocal-generation-meta,
+.vocal-player-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vocal-credit-card strong {
+  color: var(--lb-text);
+  font-size: 22px;
+}
+
+.vocal-credit-card a {
+  color: var(--lb-accent);
+  text-decoration: none;
+}
+
+.vocal-credit-card a:hover {
+  text-decoration: underline;
+}
+
+.vocal-engine-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.vocal-panel {
+  min-width: 0;
+  padding: clamp(16px, 2.5vw, 24px);
+}
+
+.vocal-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.vocal-panel-heading h2 {
+  margin: 0;
+  color: var(--lb-text);
+  font-size: 21px;
+}
+
+.vocal-eyebrow {
+  margin: 0 0 5px;
+  color: var(--lb-accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.vocal-private-badge {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid var(--lb-border);
+  border-radius: 999px;
+  color: var(--lb-text);
+  font-size: 11px;
+}
+
+.vocal-field {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 15px;
+  color: var(--lb-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.vocal-field > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vocal-field > span small,
+.vocal-field > span output {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.vocal-field input:not([type="range"]),
+.vocal-field textarea,
+.vocal-field select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--lb-border);
+  border-radius: 12px;
+  background: var(--lb-surface-raised);
+  color: var(--lb-text);
+  padding: 11px 12px;
+  font: inherit;
+  font-weight: 400;
+}
+
+.vocal-field input[type="file"] {
+  padding: 10px;
+}
+
+.vocal-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--lb-accent);
+}
+
+.vocal-field :is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--lb-accent);
+  outline-offset: 2px;
+}
+
+.vocal-help {
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.vocal-mode-description,
+.vocal-file-status {
+  margin: -7px 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.vocal-file-status.is-error {
+  color: var(--danger);
+}
+
+.vocal-cost-estimate {
+  margin: 2px 0 13px;
+  color: var(--lb-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.vocal-form-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vocal-form-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vocal-form-status.is-error,
+.vocal-player-status.is-error {
+  color: var(--danger);
+}
+
+.vocal-form-status a {
+  color: var(--lb-accent);
+}
+
+.vocal-billing-note {
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+
+.vocal-library-intro {
+  margin: -4px 0 15px;
+  line-height: 1.5;
+}
+
+.vocal-library-status {
+  padding: 14px;
+  border: 1px dashed var(--lb-border);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.vocal-library-status:empty {
+  display: none;
+}
+
+.vocal-generation-list {
+  display: grid;
+  gap: 12px;
+}
+
+.vocal-generation-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--lb-border);
+  border-radius: 16px;
+  background: var(--lb-surface-raised);
+}
+
+.vocal-generation-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vocal-generation-header h3 {
+  margin: 0;
+  color: var(--lb-text);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.vocal-generation-meta {
+  margin: 5px 0 0;
+}
+
+.vocal-generation-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.vocal-generation-actions .btn {
+  width: auto;
+}
+
+.vocal-generation-audio {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+}
+
+.vocal-generation-audio[hidden],
+.vocal-download-link[hidden] {
+  display: none;
+}
+
+.vocal-player-status {
+  margin: 0;
+}
+
+@media (max-width: 850px) {
+  .vocal-engine-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 650px) {
+  .vocal-engine-page {
+    padding: 24px 12px calc(42px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .vocal-engine-hero {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .vocal-credit-card {
+    min-width: 0;
+  }
+
+  .vocal-generation-header {
+    flex-direction: column;
+  }
+
+  .vocal-generation-actions {
+    justify-content: flex-start;
+  }
+}

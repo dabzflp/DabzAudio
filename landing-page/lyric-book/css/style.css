@@ -1013,24 +1013,37 @@ html[data-theme="light"] .lb-low-credit-actions a {
 .playback-form .full { grid-column: 1 / -1; }
 .playback-form-actions { display: flex; align-items: center; gap: 12px; }
 .optional, .cover-note, .track-note { color: #777; font-size: 11px; }
-.release-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 18px; justify-content: center; width: 100%; }
-.release-card { display: flex; gap: 16px; width: 100%; max-width: 100%; background: rgba(22,22,22,0.88); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; overflow: hidden; }
-.release-art { width: 112px; height: 112px; flex: 0 0 112px; border-radius: 10px; background: linear-gradient(135deg, #2e2118, #111); display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid rgba(255,122,0,0.24); }
+.release-library { display: grid; gap: 32px; }
+.release-shelf { min-width: 0; }
+.release-shelf-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.release-shelf-heading h2 { margin: 0; font-size: 19px; color: #fff; }
+.release-shelf-heading span { color: var(--muted); font-size: 12px; }
+.release-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; width: 100%; }
+.release-card { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: start; gap: 16px; width: 100%; max-width: 100%; background: rgba(22,22,22,0.88); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; overflow: hidden; }
+.release-art { width: 88px; height: 88px; aspect-ratio: 1; flex: 0 0 88px; border-radius: 10px; background: linear-gradient(135deg, #2e2118, #111); display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid rgba(255,122,0,0.24); }
 .release-art img { width: 100%; height: 100%; object-fit: cover; }
-.release-art-mark { color: var(--orange); font-size: 42px; }
+.release-art-mark { color: var(--orange); font-size: 30px; }
 .release-content { flex: 1; min-width: 0; }
-.release-heading { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; min-width: 0; }
-.release-heading > div:first-child { min-width: 0; }
-.release-card-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.release-heading { display: flex; flex-direction: row; justify-content: space-between; gap: 16px; align-items: center; min-width: 0; }
+.release-heading > div:first-child { flex: 1 1 auto; min-width: 0; }
+.release-card-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: auto; }
+.release-card-actions .btn { flex: 0 0 auto; min-width: 76px; width: auto; padding-inline: 10px; }
 .release-type { color: var(--orange); text-transform: uppercase; font-size: 10px; letter-spacing: 1px; font-weight: 700; }
-.release-title { margin: 4px 0 0; font-size: 20px; color: #fff; overflow-wrap: anywhere; }
+.release-title { margin: 4px 0 0; font-size: 17px; color: #fff; overflow-wrap: anywhere; }
 .release-description { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 8px 0; }
+.release-track-count { margin: 7px 0 0; color: var(--muted); font-size: 12px; }
 .release-edit { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .release-edit input, .release-edit textarea { width: 100%; background: #0f0f0f; border: 1px solid var(--line); border-radius: 8px; color: #eee; padding: 9px 10px; font: inherit; }
 .release-edit textarea { min-height: 64px; resize: vertical; }
 .release-edit > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .release-edit-msg { margin: 0; }
 .cover-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+.release-management { margin-top: 12px; border-top: 1px solid var(--line); }
+.release-management > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--orange); font-size: 12px; font-weight: 700; list-style-position: inside; }
+.release-management > summary:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 4px; }
+.release-management-body { display: grid; gap: 14px; padding-top: 8px; }
+.release-asset-section { min-width: 0; }
+.release-asset-section h3 { margin: 0; color: #eee; font-size: 13px; }
 .upload-status { flex: 1 1 100%; min-height: 16px; color: var(--muted); font-size: 11px; line-height: 1.35; }
 .upload-status.is-loading { color: var(--orange); }
 .upload-status.is-error { color: var(--danger); }
@@ -1043,7 +1056,10 @@ html[data-theme="light"] .lb-low-credit-actions a {
 .track-row > .track-meta { flex: 1 1 120px; min-width: 0; }
 .track-row > .track-delete { order: 1; flex: 0 0 auto; margin-left: auto; }
 .track-row > .track-edit, .track-row > .track-mix-toggle, .track-row > .track-replace { order: 2; }
-.track-row > .track-edit { margin-left: 44px; }
+.track-row > .track-edit { margin-left: 0; }
+.track-order-controls { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.track-order-controls button { min-width: 40px; min-height: 40px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; touch-action: manipulation; }
+.track-order-controls button:hover, .track-order-controls button:focus-visible { color: var(--orange); border-color: rgba(255,122,0,0.5); }
 .track-row > .track-controls { order: 3; flex: 1 1 100%; }
 .track-row > .track-mix-panel { order: 4; flex: 1 1 100%; }
 .drag-handle { color: #777; cursor: grab; font-size: 18px; }
@@ -1114,9 +1130,12 @@ html[data-theme="light"] .lb-low-credit-actions a {
   .playback-hero .btn { width: 100%; }
   .playback-form { grid-template-columns: 1fr; }
   .playback-form .full { grid-column: auto; }
-  .release-grid { grid-template-columns: 1fr; }
-  .release-card { flex-direction: column; }
-  .release-art { width: 100%; height: min(62vw, 260px); flex-basis: auto; }
+  .release-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .release-card { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .release-art { width: 64px; height: 64px; aspect-ratio: 1; flex-basis: 64px; }
+  .release-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .release-card-actions { justify-content: flex-start; width: 100%; }
+  .release-card-actions .btn { flex: 1 1 90px; min-width: 0; }
   .track-row, .shared-track { display: flex; align-items: flex-start; flex-wrap: wrap; }
   .track-controls, .shared-track-controls { flex: 1 1 100%; }
   .track-mix-panel { flex: 1 1 100%; }

@@ -33,6 +33,9 @@ uploads/
 #llm
 audio-llm/
 
+# Distribution project is still in development and excluded from this repo
+/dabzaudio-distribution/
+/dist/
 
 # Transfer a file local storage
 lyric-book/server/.transfers/

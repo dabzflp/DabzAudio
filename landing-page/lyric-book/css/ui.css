@@ -115,6 +115,11 @@ body.dabz-lite:not([data-product]) a:hover {
   text-decoration: underline;
 }
 
+body.dabz-lite:not([data-product]) .header-actions a.btn:hover,
+body.dabz-lite:not([data-product]) .header-actions a.btn:focus-visible {
+  text-decoration: none;
+}
+
 body.dabz-lite:not([data-product]) :is(h1, h2, h3, h4, h5, h6) {
   color: var(--lb-text);
   letter-spacing: -0.035em;
@@ -656,7 +661,8 @@ body.dabz-lite:not([data-product]) :is(.release-card, .shared-release, .tx-card,
 }
 
 body.dabz-lite:not([data-product]) .release-card {
-  gap: 18px;
+  gap: 12px;
+  padding: 12px;
   transition: transform 170ms var(--lb-ease), border-color 170ms var(--lb-ease), box-shadow 170ms var(--lb-ease);
 }
 
@@ -973,21 +979,34 @@ html[data-theme="light"] body.dabz-lite:not([data-product]) .shared-track b {
   }
 
   body.dabz-lite:not([data-product]) .release-card {
-    flex-direction: column;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
   }
 
   body.dabz-lite:not([data-product]) .release-art {
-    width: 100%;
-    height: min(62vw, 280px);
-    flex-basis: auto;
+    width: 64px;
+    height: 64px;
+    aspect-ratio: 1;
+    flex-basis: 64px;
   }
 
   body.dabz-lite:not([data-product]) .release-heading {
     flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 
   body.dabz-lite:not([data-product]) .release-card-actions {
     justify-content: flex-start;
+    width: 100%;
+  }
+
+  body.dabz-lite:not([data-product]) .release-card-actions .btn {
+    flex: 1 1 90px;
+    min-width: 0;
+    width: auto;
+    padding-inline: 8px;
   }
 
   body.dabz-lite:not([data-product]) .track-mix-bands {

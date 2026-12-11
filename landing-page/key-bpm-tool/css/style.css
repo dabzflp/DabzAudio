@@ -121,6 +121,9 @@ button { background:var(--orange); color:var(--charcoal-2); border:none; padding
 .live-key-btn:disabled { opacity: 0.6; cursor: default; animation: none; }
 .live-key-status { margin-top: 8px; color: var(--muted); font-size: 13px; min-height: 16px; }
 .live-key-status.is-error { color: #ff5a5a; }
+.live-analysis-readout { margin-top: 18px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); }
+.live-analysis-readout h4 { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+.live-analysis-readout .big { margin-top: 4px; }
 
 /* Keep legal and cookie links aligned with the DabzAudio accent color. */
 .site-footer a,

@@ -766,4 +766,4 @@ async function estimateBPM(audioBuffer) {
 }
 
 /* ---- Expose to app ---- */
-window.dabzAnalysis = { analyzeAudioUrl, analyzeAudioBuffer, estimateKeyWithEssentia, formatOpenKeyNotation, warmUpOpenKeyScan };
+window.dabzAnalysis = { analyzeAudioUrl, analyzeAudioBuffer, estimateBPM, estimateKeyWithEssentia, formatOpenKeyNotation, warmUpOpenKeyScan };

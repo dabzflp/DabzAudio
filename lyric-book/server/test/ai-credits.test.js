@@ -8,8 +8,48 @@ test("pricing catalog includes Lyric Book AI actions on the shared standard cred
   assert.deepEqual(catalog.costs.lyric_assistant, { standard: 1 });
   assert.deepEqual(catalog.costs.lyric_search, { standard: 1 });
   assert.deepEqual(catalog.costs.help_assistant, { standard: 1 });
-  assert.deepEqual(Object.keys(catalog.costs), ["lyric_assistant", "lyric_search", "help_assistant"]);
+  assert.deepEqual(catalog.costs.vocal_conversion, { standard: 3 });
+  assert.deepEqual(catalog.costs.vocal_isolation, { standard: 3 });
+  assert.deepEqual(Object.keys(catalog.costs), [
+    "lyric_assistant",
+    "lyric_search",
+    "help_assistant",
+    "vocal_conversion",
+    "vocal_isolation"
+  ]);
   assert.equal(catalog.lowThreshold, 20);
+});
+
+test("runMeteredLyricAI spends the duration-based vocal override without estimating token cost", async () => {
+  const calls = [];
+  const outcome = await runMeteredLyricAI({
+    userId: 42,
+    hasMonthlyAIAllowance: async () => true,
+    action: "vocal_conversion",
+    provider: "elevenlabs_voice_changer",
+    inputChars: 80,
+    creditCostOverride: 15,
+    run: async (onUsage) => {
+      onUsage({ input_tokens: 0, output_tokens: 0 });
+      return { generation: { id: "1" } };
+    },
+    spendFn: async (_userId, _hasAllowance, cost) => {
+      calls.push({ kind: "spend", cost });
+      return { parts: { monthly: cost, purchased: 0 }, balance: { total: 105 } };
+    },
+    queryFn: async (_sql, params) => {
+      calls.push({ kind: "query", params });
+      return { rows: [] };
+    }
+  });
+
+  assert.equal(outcome.credits, 15);
+  assert.equal(calls[0].cost, 15);
+  assert.equal(calls[1].params[1], "vocal_conversion");
+  assert.equal(calls[1].params[4], 0);
+  assert.equal(calls[1].params[5], 0);
+  assert.equal(calls[1].params[6], 15);
+  assert.equal(calls[1].params[7], 0);
 });
 
 test("runMeteredLyricAI deducts credits from global pool and logs usage on success", async () => {
@@ -103,6 +143,25 @@ test("runMeteredLyricAI refunds credits and marks failure when the model call th
       provider: "groq",
       run: async () => {
         throw Object.assign(new Error("Service unavailable"), { status: 503 });
+
+        test("runMeteredLyricAI marks a failed refund so callers can surface billing uncertainty", async () => {
+          await assert.rejects(
+            runMeteredLyricAI({
+              userId: 10,
+              hasMonthlyAIAllowance: async () => true,
+              action: "vocal_conversion",
+              provider: "elevenlabs_voice_changer",
+              creditCostOverride: 5,
+              run: async () => {
+                throw Object.assign(new Error("Provider unavailable"), { code: "MUSIC_UPSTREAM" });
+              },
+              spendFn: async () => ({ parts: { monthly: 5, purchased: 0 }, balance: { total: 115 } }),
+              refundFn: async () => { throw new Error("Database unavailable"); },
+              queryFn: async () => ({ rows: [] })
+            }),
+            (error) => error.refundFailed === true && error.refunded !== true
+          );
+        });
       },
       spendFn: async () => ({
         parts: { monthly: 1, purchased: 0 },

@@ -92,7 +92,9 @@ export const LOW_CREDIT_THRESHOLD = num("LOW_CREDIT_THRESHOLD", 20);
 export const CREDIT_COSTS = {
   lyric_assistant: 1,
   lyric_search: 1,
-  help_assistant: 1
+  help_assistant: 1,
+  vocal_conversion: 3,
+  vocal_isolation: 3
 };
 
 // Output-token ceiling per action, so one request can't run away.

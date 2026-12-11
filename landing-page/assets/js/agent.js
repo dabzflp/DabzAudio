@@ -92,9 +92,9 @@
       answer:
         "<strong>Transfer files</strong> (inside the Lyric Book) lets you send work to other creatives:" +
         "<ul>" +
-        "<li>Send <strong>any file type</strong> — single files, <strong>zips, stems and whole folders</strong>, up to <strong>10&nbsp;GB</strong> per transfer.</li>" +
+        "<li>Send <strong>any file type</strong> — single files, <strong>zips, stems and whole folders</strong>, up to <strong>2&nbsp;GB total</strong> per transfer.</li>" +
         "<li>Enter the recipient's <strong>email</strong> and we send them the download link, or <strong>copy the link</strong> and share it yourself.</li>" +
-        "<li>Transfers <strong>expire automatically after 7 days</strong> and are then deleted. You can also delete one early to switch its link off.</li>" +
+        "<li>Download links expire <strong>4 days after upload completion</strong>. Transfer details remain in your history until you delete them; you can also delete a transfer early to disable its link.</li>" +
         "</ul><a href='/lyric-book/index.html'>Open the Lyric Book →</a>"
     },
     {

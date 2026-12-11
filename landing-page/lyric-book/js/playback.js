@@ -4,6 +4,7 @@
   const createPanel = document.getElementById("createPanel");
   const releaseTemplate = document.getElementById("releaseTemplate");
   let releases = [];
+  const expandedReleaseIds = new Set();
 
   function setMessage(text, error = false) {
     pageMsg.textContent = text || "";
@@ -106,7 +107,26 @@
       document.getElementById("emptyNewBtn").addEventListener("click", openCreate);
       return;
     }
-    releases.forEach((release) => list.appendChild(renderRelease(release)));
+    [
+      ["Albums", releases.filter((release) => release.releaseType === "album")],
+      ["Singles", releases.filter((release) => release.releaseType !== "album")]
+    ].forEach(([label, items]) => {
+      if (!items.length) return;
+      const shelf = document.createElement("section");
+      shelf.className = "release-shelf";
+      const heading = document.createElement("div");
+      heading.className = "release-shelf-heading";
+      const title = document.createElement("h2");
+      title.textContent = label;
+      const count = document.createElement("span");
+      count.textContent = `${items.length} ${items.length === 1 ? "release" : "releases"}`;
+      heading.append(title, count);
+      const grid = document.createElement("div");
+      grid.className = "release-grid";
+      items.forEach((release) => grid.appendChild(renderRelease(release)));
+      shelf.append(heading, grid);
+      list.appendChild(shelf);
+    });
   }
 
   function renderRelease(release) {
@@ -133,9 +153,19 @@
     const trackList = card.querySelector(".track-list");
     const coverStatus = card.querySelector(".cover-status");
     const trackStatus = card.querySelector(".track-status");
+    const trackCount = card.querySelector(".release-track-count");
+    const management = card.querySelector(".release-management");
+    let orderSaveInProgress = false;
 
     title.textContent = release.title;
     type.textContent = release.releaseType === "album" ? "Album" : "Single";
+    const tracks = release.tracks || [];
+    trackCount.textContent = `${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}`;
+    management.open = expandedReleaseIds.has(String(release.id));
+    management.addEventListener("toggle", () => {
+      if (management.open) expandedReleaseIds.add(String(release.id));
+      else expandedReleaseIds.delete(String(release.id));
+    });
     description.textContent = release.description || "";
     description.hidden = !release.description;
     shareInput.value = release.shareUrl;
@@ -174,6 +204,7 @@
       if (!(await dabzConfirm("This release and all its tracks will be permanently deleted. This cannot be undone.", { title: "Delete release?", okText: "Delete" }))) return;
       try {
         await window.LB.apiFetch("/api/playback/releases/" + release.id, { method: "DELETE" });
+        expandedReleaseIds.delete(String(release.id));
         releases = releases.filter((entry) => entry.id !== release.id);
         render();
       } catch (err) { setMessage(err.message, true); }
@@ -222,14 +253,20 @@
       finally { trackForm.classList.remove("is-uploading"); trackInput.value = ""; }
     });
 
-    release.tracks.forEach((track) => {
+    tracks.forEach((track) => {
       const item = document.createElement("li");
       item.className = "track-row";
       item.draggable = true;
       item.dataset.id = track.id;
-      item.innerHTML = '<span class="drag-handle" title="Drag to reorder">⠿</span><span class="track-number"></span><div class="track-meta"><b></b><small></small><span class="replace-status" aria-live="polite"></span></div><button class="track-edit" type="button" title="Rename track">Edit</button><button class="track-mix-toggle" type="button" aria-expanded="false">Mix</button><label class="track-replace">Replace audio<input class="replace-audio-input" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/mp4,audio/aac,audio/x-m4a" hidden /></label><div class="track-controls"><audio controls preload="none"></audio><button class="repeat-track" type="button" aria-pressed="false">Repeat</button></div><button class="track-delete" type="button" title="Delete track" aria-label="Delete track">&times;</button><section class="track-mix-panel" hidden><div class="track-mix-heading"><strong>Track EQ</strong><button class="track-mix-bypass" type="button" aria-pressed="false">Bypass</button></div><div class="track-mix-bands"><label>Low <output>0 dB</output><input class="mix-low" type="range" min="-12" max="12" step="0.5" value="0" /></label><label>Mid <output>0 dB</output><input class="mix-mid" type="range" min="-12" max="12" step="0.5" value="0" /></label><label>High <output>0 dB</output><input class="mix-high" type="range" min="-12" max="12" step="0.5" value="0" /></label></div><div class="track-mix-footer"><button class="track-mix-reset" type="button">Reset</button><button class="btn small track-mix-save" type="button">Save mix</button><span class="track-mix-status" aria-live="polite"></span></div></section>';
+      item.innerHTML = '<span class="drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span><span class="track-number"></span><div class="track-meta"><b></b><small></small><span class="replace-status" aria-live="polite"></span></div><div class="track-order-controls"><button class="track-move-up" type="button" aria-label="Move track up" title="Move track up">↑</button><button class="track-move-down" type="button" aria-label="Move track down" title="Move track down">↓</button></div><button class="track-edit" type="button" title="Rename track">Edit</button><button class="track-mix-toggle" type="button" aria-expanded="false">Mix</button><label class="track-replace">Replace audio<input class="replace-audio-input" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/mp4,audio/aac,audio/x-m4a" hidden /></label><div class="track-controls"><audio controls preload="none"></audio><button class="repeat-track" type="button" aria-pressed="false">Repeat</button></div><button class="track-delete" type="button" title="Delete track" aria-label="Delete track">&times;</button><section class="track-mix-panel" hidden><div class="track-mix-heading"><strong>Track EQ</strong><button class="track-mix-bypass" type="button" aria-pressed="false">Bypass</button></div><div class="track-mix-bands"><label>Low <output>0 dB</output><input class="mix-low" type="range" min="-12" max="12" step="0.5" value="0" /></label><label>Mid <output>0 dB</output><input class="mix-mid" type="range" min="-12" max="12" step="0.5" value="0" /></label><label>High <output>0 dB</output><input class="mix-high" type="range" min="-12" max="12" step="0.5" value="0" /></label></div><div class="track-mix-footer"><button class="track-mix-reset" type="button">Reset</button><button class="btn small track-mix-save" type="button">Save mix</button><span class="track-mix-status" aria-live="polite"></span></div></section>';
       item.querySelector(".track-number").textContent = track.trackNumber;
       item.querySelector("b").textContent = track.title;
+      const moveUp = item.querySelector(".track-move-up");
+      const moveDown = item.querySelector(".track-move-down");
+      moveUp.setAttribute("aria-label", `Move ${track.title} up`);
+      moveDown.setAttribute("aria-label", `Move ${track.title} down`);
+      moveUp.disabled = Number(track.trackNumber) <= 1;
+      moveDown.disabled = Number(track.trackNumber) >= tracks.length;
       const trackInfo = item.querySelector("small");
       const audio = item.querySelector("audio");
       const repeat = item.querySelector(".repeat-track");
@@ -363,22 +400,63 @@
         if (!item.draggable) { event.preventDefault(); return; }
         item.classList.add("dragging");
       });
-      item.addEventListener("dragend", async () => {
-        item.classList.remove("dragging");
-        const previousOrder = release.tracks.map((entry) => entry.id);
+      function syncTrackOrder() {
         const ids = [...trackList.children].map((row) => Number(row.dataset.id));
         release.tracks.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         release.tracks.forEach((entry, index) => { entry.trackNumber = index + 1; });
-        [...trackList.children].forEach((row, index) => { row.querySelector(".track-number").textContent = index + 1; });
+        [...trackList.children].forEach((row, index, rows) => {
+          row.querySelector(".track-number").textContent = index + 1;
+          row.querySelector(".track-move-up").disabled = index === 0;
+          row.querySelector(".track-move-down").disabled = index === rows.length - 1;
+        });
+      }
+      async function saveTrackOrder(previousOrder) {
+        const ids = [...trackList.children].map((row) => Number(row.dataset.id));
+        orderSaveInProgress = true;
+        [...trackList.children].forEach((row) => {
+          row.draggable = false;
+          row.querySelectorAll(".track-order-controls button").forEach((button) => { button.disabled = true; });
+        });
         try {
-          await window.LB.apiFetch("/api/playback/releases/" + release.id + "/tracks/order", { method: "PUT", body: JSON.stringify({ trackIds: ids }) });
+          await window.LB.apiFetch("/api/playback/releases/" + release.id + "/tracks/order", {
+            method: "PUT",
+            body: JSON.stringify({ trackIds: ids })
+          });
         } catch (err) {
-          // Save failed - revert the visual order so the sender never sees an
-          // arrangement that the receiver's link won't actually show.
           release.tracks.sort((a, b) => previousOrder.indexOf(a.id) - previousOrder.indexOf(b.id));
           release.tracks.forEach((entry, index) => { entry.trackNumber = index + 1; });
           render();
           setMessage(err.message || "Could not save the new track order.", true);
+        } finally {
+          orderSaveInProgress = false;
+          [...trackList.children].forEach((row, index, rows) => {
+            row.draggable = true;
+            row.querySelector(".track-move-up").disabled = index === 0;
+            row.querySelector(".track-move-down").disabled = index === rows.length - 1;
+          });
+        }
+      }
+      async function moveTrack(direction) {
+        if (orderSaveInProgress) return;
+        const previousOrder = release.tracks.map((entry) => entry.id);
+        const rows = [...trackList.children];
+        const currentIndex = rows.indexOf(item);
+        const target = rows[currentIndex + direction];
+        if (!target) return;
+        if (direction < 0) trackList.insertBefore(item, target);
+        else trackList.insertBefore(target, item);
+        syncTrackOrder();
+        await saveTrackOrder(previousOrder);
+      }
+      item.querySelector(".track-move-up").addEventListener("click", () => moveTrack(-1));
+      item.querySelector(".track-move-down").addEventListener("click", () => moveTrack(1));
+      item.addEventListener("dragend", async () => {
+        item.classList.remove("dragging");
+        if (orderSaveInProgress) return;
+        const previousOrder = release.tracks.map((entry) => entry.id);
+        syncTrackOrder();
+        if (previousOrder.some((id, index) => release.tracks[index]?.id !== id)) {
+          await saveTrackOrder(previousOrder);
         }
       });
       item.addEventListener("dragover", (event) => {

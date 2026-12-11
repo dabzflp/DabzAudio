@@ -7,7 +7,10 @@ window.LB_API_BASE =
     ? ""
     : "/lyric-book";
 
-window.LB_UPLOAD_API_BASE =
+// Long-running vocal processing and private audio requests bypass the frontend proxy.
+window.LB_DIRECT_API_BASE =
   ["localhost", "127.0.0.1"].includes(location.hostname)
     ? ""
     : "https://dabzaudio-production-7fd4.up.railway.app";
+
+window.LB_UPLOAD_API_BASE = window.LB_DIRECT_API_BASE;

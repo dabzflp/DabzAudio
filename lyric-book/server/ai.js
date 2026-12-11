@@ -21,6 +21,7 @@ import { runLyricAssistant, runHelpAssistant, runLyricSearch, isSupportedAction 
 import { getAIProvider } from "./ai-provider.js";
 import { spendCredits, refundCredits } from "./credits.js";
 import { creditCost, estimateCostMicroUsd } from "./pricing.js";
+import { synthesizeSpeech } from "./elevenlabs-tts.js";
 
 const MAX_REQUEST_CHARS = 2000;
 const MAX_CONTEXT_CHARS = 4000;
@@ -30,7 +31,6 @@ const SPEECH_LANGUAGES = new Set([
   "ar-SA", "it-IT", "zh-CN", "ko-KR", "hi-IN", "ru-RU", "nl-NL",
   "tr-TR", "ha-NG", "ig-NG", "sw-KE", "bn-BD", "pl-PL", "vi-VN"
 ]);
-const ttsVoiceCache = new Map();
 const speechRequests = new Map();
 
 function limitSpeechByUser(req, res, next) {
@@ -49,25 +49,6 @@ function limitSpeechByUser(req, res, next) {
   }
   bucket.count += 1;
   next();
-}
-
-async function googleTtsVoice(language) {
-  const cached = ttsVoiceCache.get(language);
-  if (cached && cached.expiresAt > Date.now()) return cached.voice;
-
-  const key = process.env.GOOGLE_TTS_API_KEY;
-  const url = new URL("https://texttospeech.googleapis.com/v1/voices");
-  url.searchParams.set("languageCode", language);
-  url.searchParams.set("key", key);
-  const response = await fetch(url);
-  if (!response.ok) throw Object.assign(new Error("Could not load speech voices."), { status: response.status });
-  const data = await response.json();
-  const voices = (data.voices || []).filter((voice) => voice.languageCodes?.includes(language));
-  const tiers = ["Wavenet", "Standard"];
-  const voice = tiers.map((tier) => voices.find((item) => item.name.toLowerCase().includes(tier.toLowerCase()))).find(Boolean);
-  if (!voice) return null;
-  ttsVoiceCache.set(language, { voice, expiresAt: Date.now() + 60 * 60 * 1000 });
-  return voice;
 }
 
 function sendAIError(res, err, fallbackMessage) {
@@ -101,14 +82,15 @@ export async function runMeteredLyricAI({
   action,
   provider,
   inputChars = 0,
+  creditCostOverride,
   run,
   spendFn = spendCredits,
   refundFn = refundCredits,
   queryFn = (sql, params) => pool.query(sql, params)
 }) {
   const modelTier = "standard";
-  const cost = creditCost(action, modelTier);
-  if (cost === null) {
+  const cost = creditCostOverride ?? creditCost(action, modelTier);
+  if (!Number.isSafeInteger(cost) || cost <= 0) {
     const err = new Error("Unsupported AI credit action.");
     err.status = 400;
     throw err;
@@ -147,6 +129,7 @@ export async function runMeteredLyricAI({
       err.balance = refundedBalance;
     } catch (refundErr) {
       console.error("Credit refund failed:", refundErr.message);
+      err.refundFailed = true;
     }
     queryFn(
       "INSERT INTO lb_ai_usage (user_id, source, action, model_tier, provider, credits, ok) VALUES ($1,'lyricbook',$2,$3,$4,0,FALSE)",
@@ -155,9 +138,16 @@ export async function runMeteredLyricAI({
     throw err;
   }
 
-  const inTok = Number(usageMeta?.input_tokens ?? Math.ceil(inputChars / 4));
-  const outTok = Number(usageMeta?.output_tokens ?? Math.ceil(JSON.stringify(result || "").length / 4));
-  const estMicroUsd = provider === "ollama" ? 0 : estimateCostMicroUsd(modelTier, inTok, outTok);
+  const isElevenLabsProvider = provider.startsWith("elevenlabs_");
+  const inTok = Number(usageMeta?.input_tokens ?? (
+    isElevenLabsProvider ? 0 : Math.ceil(inputChars / 4)
+  ));
+  const outTok = Number(usageMeta?.output_tokens ?? (
+    isElevenLabsProvider ? 0 : Math.ceil(JSON.stringify(result || "").length / 4)
+  ));
+  const estMicroUsd = provider === "ollama" || isElevenLabsProvider
+    ? 0
+    : estimateCostMicroUsd(modelTier, inTok, outTok);
   queryFn(
     `INSERT INTO lb_ai_usage (user_id, source, action, model_tier, provider, input_tokens, output_tokens, credits, est_cost_micro_usd)
      VALUES ($1,'lyricbook',$2,$3,$4,$5,$6,$7,$8)`,
@@ -247,7 +237,7 @@ export function registerAIRoutes(app, { hasMonthlyAIAllowance = async () => fals
     limitSpeechByUser,
     async (req, res) => {
       const { text, language } = req.body || {};
-      if (!process.env.GOOGLE_TTS_API_KEY) {
+      if (!process.env.ELEVENLABS_API_KEY) {
         return res.status(503).json({ error: "Natural speech is not configured yet." });
       }
       if (typeof text !== "string" || !text.trim() || Buffer.byteLength(text, "utf8") > MAX_SPEECH_BYTES) {
@@ -261,28 +251,16 @@ export function registerAIRoutes(app, { hasMonthlyAIAllowance = async () => fals
         const access = await getLyricAccess(req.params.id, req.user.id);
         if (!access) return res.status(403).json({ error: "You do not have access to this lyric." });
 
-        const voice = await googleTtsVoice(language);
-        if (!voice) return res.status(422).json({ error: "No Google speech voice is available for this language." });
-
-        const response = await fetch("https://texttospeech.googleapis.com/v1/text:synthesize?key=" + encodeURIComponent(process.env.GOOGLE_TTS_API_KEY), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            input: { text: text.trim() },
-            voice: { languageCode: language, name: voice.name },
-            audioConfig: { audioEncoding: "MP3", speakingRate: 0.96 }
-          })
-        });
-        if (!response.ok) {
-          const status = response.status === 429 ? 429 : 503;
-          return res.status(status).json({ error: status === 429 ? "Speech is busy right now. Try again shortly." : "Could not generate natural speech." });
-        }
-        const result = await response.json();
-        if (!result.audioContent) return res.status(502).json({ error: "The speech service returned no audio." });
-        res.json({ audioContent: result.audioContent, contentType: "audio/mpeg" });
+        const audio = await synthesizeSpeech(text.trim(), language);
+        res.json({ audioContent: audio.toString("base64"), contentType: "audio/mpeg" });
       } catch (err) {
-        console.error("Speech synthesis error:", err.message);
-        res.status(503).json({ error: "Natural speech is temporarily unavailable." });
+        const status = err.statusCode === 429 || err.status === 429 ? 429 : 503;
+        console.error("ElevenLabs speech synthesis error:", err.statusCode || err.status || "unknown", err.message);
+        res.status(status).json({
+          error: status === 429
+            ? "Speech is busy right now. Try again shortly."
+            : "Natural speech is temporarily unavailable."
+        });
       }
     }
   );

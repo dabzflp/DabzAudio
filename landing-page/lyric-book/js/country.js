@@ -9,7 +9,7 @@
   function returnPath() {
     const requested = params.get("returnTo") || "app.html";
     const [page, query] = requested.split("?");
-    if (!/^(app|subscription|playback|contract|invoice|signup|login)\.html$/i.test(page)) return "app.html";
+    if (!/^(app|subscription|playback|vocal-engine|contract|invoice|signup|login)\.html$/i.test(page)) return "app.html";
     return page + (query ? `?${query}` : "");
   }
 

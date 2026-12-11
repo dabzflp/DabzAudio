@@ -33,6 +33,11 @@ Lyric Book API (this server, on Railway)  --->  PostgreSQL (Railway)
   as the REST API. Standard membership and the 30-day trial include 120 monthly
   Lyric Book AI credits. Purchased top-up credits never expire. Groq is the
   production provider; Ollama is available for local testing.
+- **Vocal Engine**: upload a sung vocal of up to 60 seconds and either convert
+  it with ElevenLabs Voice Changer v2 singing mode or clean it with Voice
+  Isolator. Processed takes are private, downloadable, and cost 3 Lyric Book
+  AI credits per 10 seconds, rounded up. They are not added to Playback or
+  given public share links.
 - **Membership**: new accounts receive 30 days of full Lyric Book access with
   no payment method required. Existing accounts are grandfathered. After the
   trial, monthly/annual subscriptions are paid through Stripe (USD/EUR) or
@@ -81,6 +86,8 @@ Lyric Book API (this server, on Railway)  --->  PostgreSQL (Railway)
 - `lb_reset_tokens` — hashed, single-use, 1-hour password-reset tokens
 - `lb_playback_releases` / `lb_playback_tracks` — release metadata, ownership,
   ordering, share tokens, and Cloudinary asset references
+- `lb_vocal_generations` — private, account-owned processed vocals and
+  processing metadata
 - `lb_contracts` / `lb_contract_signers` — saved contracts, signer status,
   signatures, and completion timestamps
 - `lb_ai_requests` — minimal audit log (user, lyric, action, provider, time)
@@ -94,6 +101,8 @@ Lyric Book API (this server, on Railway)  --->  PostgreSQL (Railway)
 
 ## Run locally
 
+Requires Node.js 20 or newer.
+
 ```bash
 cd lyric-book/server
 npm install
@@ -104,7 +113,7 @@ npm start              # API + static frontend on http://localhost:4000
 
 ## Deploy to Railway
 
-1. Create a **new service** from this repo with root `lyric-book/` (Procfile: `web: node server/server.js`).
+1. Create a **new service** from this repo with root `lyric-book/` (Procfile: `web: node server/start.js`).
 2. Set Variables: `DATABASE_URL`, `JWT_SECRET`, `APP_BASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `CORS_ORIGIN`, `NODE_ENV=production`.
    For transfers, attach a persistent Railway volume to this service (for
    example mounted at `/data`) and set `TRANSFER_DIR=/data/transfers`. The
@@ -127,9 +136,10 @@ npm start              # API + static frontend on http://localhost:4000
   hosting-plan limits.
 5. Point the frontend at the service URL via `landing-page/lyric-book/js/config.js`
    (or add a Netlify `_redirects` proxy for `/api/*`). Playback audio and cover
-   uploads use `LB_UPLOAD_API_BASE` to call the Lyric Book service directly;
-   this avoids Netlify's 26-second rewrite-proxy timeout. Production `CORS_ORIGIN`
-   must allow the frontend origin for these direct uploads.
+   uploads use `LB_UPLOAD_API_BASE` to call the Lyric Book service directly.
+   Vocal processing and private audio playback use `LB_DIRECT_API_BASE` to
+   avoid Netlify's 26-second rewrite-proxy timeout. Production `CORS_ORIGIN`
+   must allow the frontend origin for these direct requests.
 6. The Lyric Book service is the metered AI gateway for Lyric Book. Set
    `NODE_ENV=production`, `LLM_PROVIDER=groq`, and
    `GROQ_API_KEY` on the Lyric Book service; optionally set `GROQ_MODEL`
@@ -156,14 +166,25 @@ npm start              # API + static frontend on http://localhost:4000
   Configure Stripe webhooks for Checkout completion, subscription updates, and
   invoice payment failures; the existing `/api/stripe/webhook` endpoint handles
   them. Paystack subscription events use the existing `/api/paystack/webhook`.
-9. For natural speech playback on translated AI results, enable the Google Cloud
-   Text-to-Speech API and set a dedicated, API-restricted `GOOGLE_TTS_API_KEY`
-   in the Lyric Book server environment (local `server/.env` and Railway
-  Variables). The key stays server-side. Google WaveNet voices are preferred,
-  with Standard as the only Google voice fallback; higher-priced voice families
-  are not selected. The browser voice is a fallback if Google TTS is unavailable.
-  Text is sent to Google only when the user presses Listen, and requests are
-  limited per account.
+9. For natural speech playback and Vocal Engine, set
+   `ELEVENLABS_API_KEY` in the Lyric Book server environment (Railway Variables)
+   or run the ElevenLabs CLI onboarding from the repository root to store the
+   key in the root `.env`. Start the service with `npm start` from
+   `lyric-book/server`; its bootstrap loads that root `.env` before importing
+   server modules. Optionally set `ELEVENLABS_VOICE_ID` and
+   `ELEVENLABS_MODEL_ID` (defaults: George premade voice and `eleven_v4`).
+   The API key stays server-side. Text is sent to ElevenLabs only when the user
+   presses Listen, and requests are limited per account. If ElevenLabs is
+   unavailable, the browser's built-in speech voice remains the fallback.
+   Vocal Engine requires access to the Voice Changer and Audio Isolation APIs.
+   Singing conversion uses Voice Changer v2 with singing mode; users can select
+   from the key's available premade voices. Uploads are limited to 60 seconds
+   and 50 MB. Voice conversion and isolation each cost 3 Lyric Book credits
+   per rounded-up 10-second unit. [ElevenLabs API pricing](https://elevenlabs.io/pricing/api)
+   currently lists both audio processing products at about $0.12 per minute;
+   actual plan billing may vary.
+   The Voice Isolator is for background-noise removal and is not specifically
+   optimized to separate vocals from a full music mix.
   10. Country-based payments: new accounts select their country during signup;
     existing accounts without a country are prompted once before using protected
     Lyric Book features. Nigerian accounts use Paystack/NGN for new subscriptions,
@@ -205,6 +226,11 @@ npm start              # API + static frontend on http://localhost:4000
 | PUT | /api/lyrics/:id | yes | title, body |
 | DELETE | /api/lyrics/:id | yes | - |
 | GET | /api/playback | yes | - |
+| GET | /api/vocal-engine/voices | yes | - |
+| GET | /api/vocal-engine/generations | yes | - |
+| POST | /api/vocal-engine/generations | yes | multipart: audio, processingMode, title?, voiceId?, pitchShiftSemitones? |
+| GET | /api/vocal-engine/generations/:id/audio | yes | - |
+| DELETE | /api/vocal-engine/generations/:id | yes | - |
 | POST | /api/playback/releases | yes | title, description, releaseType |
 | PUT | /api/playback/releases/:id | yes | title, description |
 | PUT | /api/playback/releases/:id/cover | yes | multipart cover |

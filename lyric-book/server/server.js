@@ -42,6 +42,7 @@ import { registerSubscriptionRoutes, hasMonthlyAIAllowance } from "./subscriptio
 import { registerCreditRoutes } from "./credits.js";
 import { registerContractRoutes } from "./contracts.js";
 import { registerAIRoutes } from "./ai.js";
+import { registerVocalEngineRoutes } from "./vocal-engine.js";
 import { registerPlaybackRoutes } from "./playback.js";
 import { registerTransferRoutes } from "./transfers.js";
 import { rateLimit, sharedRateLimit } from "./rate-limit.js";
@@ -116,6 +117,9 @@ registerContractRoutes(app);
 
 // AI Assistant — shares the global AI credit pool (lb_credits / lb_ai_usage).
 registerAIRoutes(app, { hasMonthlyAIAllowance });
+
+// Vocal Engine — private per-account vocal processing using shared AI credits.
+registerVocalEngineRoutes(app, { hasMonthlyAIAllowance });
 
 // Playback routes are additive and use their own lb_playback_* tables.
 registerPlaybackRoutes(app);
