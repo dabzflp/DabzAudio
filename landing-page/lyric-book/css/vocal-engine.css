@@ -4,7 +4,10 @@
   padding: clamp(24px, 4vw, 48px) clamp(14px, 3vw, 32px) calc(56px + env(safe-area-inset-bottom, 0px));
 }
 
-.vocal-brand-text {
+body.dabz-lite:not([data-product]) .brand > a,
+body.dabz-lite:not([data-product]) .brand > a:hover,
+body.dabz-lite:not([data-product]) .brand > a:focus-visible,
+body.dabz-lite:not([data-product]) .brand > a:active {
   text-decoration: none;
 }
 
