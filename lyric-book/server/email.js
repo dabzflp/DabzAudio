@@ -11,8 +11,7 @@ import { Resend } from "resend";
 
 const apiKey = process.env.RESEND_API_KEY || "";
 const FROM = process.env.EMAIL_FROM || "DabzAudio <onboarding@resend.dev>";
-const DEFAULT_EMAIL_BRAND_MARK = `<div style="width:40px;height:40px;border-radius:10px;background:#2b2b2b;color:#ff7a00;font-weight:700;display:flex;align-items:center;justify-content:center">DA</div>`;
-const CREATOR_ACCESS_EMAIL_BRAND_MARK = `<div style="width:40px;height:40px;box-sizing:border-box;border:1px solid #ff7a00;border-radius:10px;background:#2b2b2b;display:flex;align-items:center;justify-content:center;gap:3px"><span style="display:block;width:4px;height:9px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:18px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:13px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:7px;border-radius:2px;background:#ff7a00"></span></div>`;
+const EMAIL_BRAND_MARK = `<div style="width:40px;height:40px;box-sizing:border-box;border:1px solid #ff7a00;border-radius:10px;background:#2b2b2b;display:flex;align-items:center;justify-content:center;gap:3px"><span style="display:block;width:4px;height:9px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:18px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:13px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:7px;border-radius:2px;background:#ff7a00"></span></div>`;
 const configuredBaseUrl = (process.env.APP_BASE_URL || "https://dabzaudio.com/lyric-book").replace(/\/$/, "");
 const APP_BASE_URL = /\/lyric-book$/i.test(configuredBaseUrl)
   ? configuredBaseUrl
@@ -25,22 +24,14 @@ export function emailEnabled() {
 
 export async function sendPasswordReset(to, resetUrl) {
   const subject = "Reset your DabzAudio Lyric Book password";
-  const html = `
-  <div style="background:#111111;padding:32px;font-family:Arial,Helvetica,sans-serif;color:#eaeaea">
-    <div style="max-width:520px;margin:0 auto;background:#161616;border-radius:14px;padding:28px">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
-        <div style="width:40px;height:40px;border-radius:10px;background:#2b2b2b;color:#ff7a00;font-weight:700;display:flex;align-items:center;justify-content:center">DA</div>
-        <div style="font-size:18px;font-weight:700;color:#fff">DabzAudio</div>
-      </div>
+  const html = shell(`
       <h2 style="color:#fff;margin:0 0 12px">Reset your password</h2>
       <p style="color:#9b9b9b;line-height:1.5">We received a request to reset your Lyric Book password. This link expires in 1 hour and can only be used once.</p>
       <p style="margin:24px 0">
         <a href="${resetUrl}" style="background:#ff7a00;color:#1f1f1f;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;display:inline-block">Reset password</a>
       </p>
       <p style="color:#6f6f6f;font-size:12px;word-break:break-all">If the button doesn't work, paste this link into your browser:<br>${resetUrl}</p>
-      <p style="color:#6f6f6f;font-size:12px">If you didn't request this, you can safely ignore this email.</p>
-    </div>
-  </div>`;
+      <p style="color:#6f6f6f;font-size:12px">If you didn't request this, you can safely ignore this email.</p>`);
 
   if (!resend) {
     console.log(`[email disabled] Password reset for ${to}: ${resetUrl}`);
@@ -58,22 +49,14 @@ export async function sendShareInvite(to, { inviterName, lyricTitle, acceptUrl, 
   const lead = hasAccount
     ? `${safeName} wants to collaborate with you on the lyric “${safeTitle}” in the DabzAudio Lyric Book.`
     : `${safeName} wants to collaborate with you on the lyric “${safeTitle}” in the DabzAudio Lyric Book. Create a free account to start — you'll only be able to see this one shared lyric, nothing else.`;
-  const html = `
-  <div style="background:#111111;padding:32px;font-family:Arial,Helvetica,sans-serif;color:#eaeaea">
-    <div style="max-width:520px;margin:0 auto;background:#161616;border-radius:14px;padding:28px">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
-        <div style="width:40px;height:40px;border-radius:10px;background:#2b2b2b;color:#ff7a00;font-weight:700;display:flex;align-items:center;justify-content:center">DA</div>
-        <div style="font-size:18px;font-weight:700;color:#fff">DabzAudio</div>
-      </div>
+  const html = shell(`
       <h2 style="color:#fff;margin:0 0 12px">You've been invited to collaborate</h2>
       <p style="color:#9b9b9b;line-height:1.5">${lead}</p>
       <p style="margin:24px 0">
         <a href="${acceptUrl}" style="background:#ff7a00;color:#1f1f1f;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;display:inline-block">${cta}</a>
       </p>
       <p style="color:#6f6f6f;font-size:12px;word-break:break-all">If the button doesn't work, paste this link into your browser:<br>${acceptUrl}</p>
-      <p style="color:#6f6f6f;font-size:12px">If you didn't expect this invite, you can safely ignore this email.</p>
-    </div>
-  </div>`;
+      <p style="color:#6f6f6f;font-size:12px">If you didn't expect this invite, you can safely ignore this email.</p>`);
 
   if (!resend) {
     console.log(`[email disabled] Share invite for ${to}: ${acceptUrl}`);
@@ -96,8 +79,7 @@ export async function sendCreatorAccessInvite(to, { inviteUrl, expiresAt, invite
     <p style="color:#9b9b9b;line-height:1.5">You've been invited to join DabzAudio Lyric Book, our songwriting workspace for writing and organizing your lyrics. This one-time invitation is linked to the email address receiving this message and expires on <b style="color:#fff">${expires}</b>.</p>
     <p style="color:#9b9b9b;line-height:1.5">Create a new account with this email address to start your 30-day free trial. No payment method is required.</p>
     ${ctaButton(inviteUrl, "Accept your invitation")}
-    <p style="color:#6f6f6f;font-size:12px">Already have a Lyric Book account? This invitation is for new accounts only. If you weren't expecting it, you can ignore this email.</p>`,
-  CREATOR_ACCESS_EMAIL_BRAND_MARK);
+    <p style="color:#6f6f6f;font-size:12px">Already have a Lyric Book account? This invitation is for new accounts only. If you weren't expecting it, you can ignore this email.</p>`);
 
   if (!resend) return { sent: false };
   const result = await resend.emails.send({
@@ -115,12 +97,12 @@ export async function sendCreatorAccessInvite(to, { inviteUrl, expiresAt, invite
 }
 
 // Shared email chrome (dark card with the DabzAudio badge).
-function shell(inner, brandMark = DEFAULT_EMAIL_BRAND_MARK) {
+function shell(inner) {
   return `
   <div style="background:#111111;padding:32px;font-family:Arial,Helvetica,sans-serif;color:#eaeaea">
     <div style="max-width:520px;margin:0 auto;background:#161616;border-radius:14px;padding:28px">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
-        ${brandMark}
+        ${EMAIL_BRAND_MARK}
         <div style="font-size:18px;font-weight:700;color:#fff">DabzAudio</div>
       </div>
       ${inner}
