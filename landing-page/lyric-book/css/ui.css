@@ -607,8 +607,7 @@ body.dabz-lite:not([data-product]) .field textarea,
 body.dabz-lite:not([data-product]) .gift-form :is(input, select, textarea),
 body.dabz-lite:not([data-product]) .gift-label :is(input, select, textarea),
 body.dabz-lite:not([data-product]) .playback-form :is(input, select, textarea),
-body.dabz-lite:not([data-product]) .tx-field textarea,
-body.dabz-lite:not([data-product]) .share-form :is(input, select) {
+body.dabz-lite:not([data-product]) .tx-field textarea {
   width: 100%;
   min-height: 46px;
   padding: 11px 13px;
@@ -616,6 +615,26 @@ body.dabz-lite:not([data-product]) .share-form :is(input, select) {
   border-radius: 14px;
   background: var(--lb-surface-raised);
   color: var(--lb-text);
+}
+
+body.dabz-lite:not([data-product]) .share-form :is(input, select) {
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 1px solid var(--lb-border);
+  border-radius: 14px;
+  background: var(--lb-surface-raised);
+  color: var(--lb-text);
+}
+
+body.dabz-lite:not([data-product]) .share-form input[type="email"] {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+body.dabz-lite:not([data-product]) .share-form select {
+  flex: 0 0 auto;
+  width: auto;
 }
 
 body.dabz-lite:not([data-product]) .field textarea,
@@ -1017,6 +1036,24 @@ html[data-theme="light"] body.dabz-lite:not([data-product]) .shared-track b {
 @media (max-width: 560px) {
   body.dabz-lite:not([data-product]) {
     font-size: 14px;
+  }
+
+  body.dabz-lite:not([data-product]) .share-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  body.dabz-lite:not([data-product]) .share-form input[type="email"] {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  body.dabz-lite:not([data-product]) .share-form select {
+    grid-column: 1;
+  }
+
+  body.dabz-lite:not([data-product]) .share-form button {
+    grid-column: 2;
   }
 
   body.dabz-lite:not([data-product]) :is(.invoice-page, .playback-page, .shared-playback, .subscription-page) {

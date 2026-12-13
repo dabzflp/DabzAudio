@@ -36,6 +36,18 @@ async function stripComments(directory) {
         sourcefile: filePath
       });
       await writeFile(filePath, code);
+    } else if (entry.isFile() && entry.name.endsWith(".css")) {
+      const source = await readFile(filePath, "utf8");
+      const { code } = await transform(source, {
+        loader: "css",
+        minifyWhitespace: true,
+        legalComments: "inline",
+        sourcefile: filePath
+      });
+      await writeFile(filePath, code);
+    } else if (entry.isFile() && entry.name.endsWith(".html")) {
+      const source = await readFile(filePath, "utf8");
+      await writeFile(filePath, source.replace(/<!--[\s\S]*?-->/g, ""));
     }
   }
 }

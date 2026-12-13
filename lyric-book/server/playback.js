@@ -117,12 +117,27 @@ export function registerPlaybackRoutes(app) {
   app.get("/api/playback", requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query(
-        `SELECT r.*, COALESCE(json_agg(t ORDER BY t.track_number) FILTER (WHERE t.id IS NOT NULL), '[]') AS track_rows
+        `SELECT r.*,
+                COALESCE(
+                  jsonb_agg(
+                    jsonb_build_object(
+                      'id', t.id,
+                      'title', t.title,
+                      'track_number', t.track_number,
+                      'audio_url', t.audio_url,
+                      'duration_seconds', t.duration_seconds,
+                      'mix_settings', t.mix_settings,
+                      'play_count', t.play_count,
+                      'created_at', t.created_at
+                    ) ORDER BY t.track_number
+                  ) FILTER (WHERE t.id IS NOT NULL),
+                  '[]'::jsonb
+                ) AS track_rows
            FROM lb_playback_releases r
            LEFT JOIN lb_playback_tracks t ON t.release_id = r.id
           WHERE r.user_id = $1
           GROUP BY r.id
-          ORDER BY r.position, r.created_at DESC`,
+          ORDER BY r.created_at DESC, r.id DESC`,
         [req.user.id]
       );
       res.json({ releases: rows.map((row) => publicRelease(row, row.track_rows)) });
