@@ -41,6 +41,8 @@ test("uses the charcoal and orange equalizer mark across outgoing email layouts"
   for (const { html } of messages) {
     assert.match(html, /border:1px solid #ff7a00/);
     assert.match(html, /height:18px/);
+    assert.match(html, /role="presentation"/);
+    assert.doesNotMatch(html, /display:flex/);
     assert.doesNotMatch(html, />DA<\/div>/);
   }
 });

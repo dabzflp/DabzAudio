@@ -11,7 +11,7 @@ import { Resend } from "resend";
 
 const apiKey = process.env.RESEND_API_KEY || "";
 const FROM = process.env.EMAIL_FROM || "DabzAudio <onboarding@resend.dev>";
-const EMAIL_BRAND_MARK = `<div style="width:40px;height:40px;box-sizing:border-box;border:1px solid #ff7a00;border-radius:10px;background:#2b2b2b;display:flex;align-items:center;justify-content:center;gap:3px"><span style="display:block;width:4px;height:9px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:18px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:13px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:7px;border-radius:2px;background:#ff7a00"></span></div>`;
+const EMAIL_BRAND_MARK = createEmailBrandMark();
 const configuredBaseUrl = (process.env.APP_BASE_URL || "https://dabzaudio.com/lyric-book").replace(/\/$/, "");
 const APP_BASE_URL = /\/lyric-book$/i.test(configuredBaseUrl)
   ? configuredBaseUrl
@@ -101,14 +101,31 @@ function shell(inner) {
   return `
   <div style="background:#111111;padding:32px;font-family:Arial,Helvetica,sans-serif;color:#eaeaea">
     <div style="max-width:520px;margin:0 auto;background:#161616;border-radius:14px;padding:28px">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
-        ${EMAIL_BRAND_MARK}
-        <div style="font-size:18px;font-weight:700;color:#fff">DabzAudio</div>
-      </div>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:18px">
+        <tr>
+          <td valign="middle" style="padding-right:10px">${EMAIL_BRAND_MARK}</td>
+          <td valign="middle" style="font-size:18px;font-weight:700;color:#fff">DabzAudio</td>
+        </tr>
+      </table>
       ${inner}
     </div>
   </div>`;
 }
+
+function createEmailBrandMark() {
+  const bars = [9, 18, 13, 7].map((height) => `
+    <td width="6" valign="middle" style="padding:0 1px">
+      <table role="presentation" width="4" height="${height}" cellpadding="0" cellspacing="0" border="0" bgcolor="#ff7a00" style="width:4px;height:${height}px;background-color:#ff7a00">
+        <tr><td width="4" height="${height}" bgcolor="#ff7a00" style="width:4px;height:${height}px;font-size:0;line-height:${height}px">&nbsp;</td></tr>
+      </table>
+    </td>`).join("");
+  return `<table role="presentation" width="40" height="40" cellpadding="0" cellspacing="0" border="0" bgcolor="#2b2b2b" style="width:40px;height:40px;border:1px solid #ff7a00;border-radius:10px;background-color:#2b2b2b">
+    <tr><td align="center" valign="middle" bgcolor="#2b2b2b">
+      <table role="presentation" height="18" cellpadding="0" cellspacing="0" border="0"><tr height="18">${bars}</tr></table>
+    </td></tr>
+  </table>`;
+}
+
 function ctaButton(url, label) {
   return `<p style="margin:24px 0"><a href="${url}" style="background:#ff7a00;color:#1f1f1f;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;display:inline-block">${label}</a></p>
   <p style="color:#6f6f6f;font-size:12px;word-break:break-all">If the button doesn't work, paste this link into your browser:<br>${url}</p>`;
