@@ -205,6 +205,56 @@ CREATE TABLE IF NOT EXISTS lb_reset_tokens (
 CREATE INDEX IF NOT EXISTS idx_lb_lyrics_user_updated ON lb_lyrics(user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_lb_reset_tokens_user ON lb_reset_tokens(user_id);
 
+-- Creator Access recipient addresses are encrypted at rest; hashes support
+-- email-bound redemption without retaining invitation tokens.
+CREATE TABLE IF NOT EXISTS lb_creator_access_campaigns (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_by BIGINT REFERENCES lb_users(id) ON DELETE SET NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS lb_creator_access_invites (
+  id BIGSERIAL PRIMARY KEY,
+  campaign_id BIGINT NOT NULL REFERENCES lb_creator_access_campaigns(id) ON DELETE CASCADE,
+  email_hash TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  recipient_email_encrypted TEXT,
+  email_status TEXT NOT NULL DEFAULT 'not_sent',
+  email_sent_at TIMESTAMPTZ,
+  resend_email_id TEXT,
+  redeemed_at TIMESTAMPTZ,
+  redeemed_by_user_id BIGINT REFERENCES lb_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (campaign_id, email_hash)
+);
+ALTER TABLE lb_creator_access_invites ADD COLUMN IF NOT EXISTS recipient_email_encrypted TEXT;
+ALTER TABLE lb_creator_access_invites ADD COLUMN IF NOT EXISTS email_status TEXT NOT NULL DEFAULT 'not_sent';
+ALTER TABLE lb_creator_access_invites ADD COLUMN IF NOT EXISTS email_sent_at TIMESTAMPTZ;
+ALTER TABLE lb_creator_access_invites ADD COLUMN IF NOT EXISTS resend_email_id TEXT;
+UPDATE lb_creator_access_invites
+   SET email_status = 'unknown'
+ WHERE recipient_email_encrypted IS NULL
+   AND email_status = 'not_sent';
+CREATE INDEX IF NOT EXISTS idx_lb_creator_access_invites_active_email
+  ON lb_creator_access_invites(email_hash, expires_at) WHERE redeemed_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_lb_creator_access_invites_resend_email_id
+  ON lb_creator_access_invites(resend_email_id) WHERE resend_email_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS lb_creator_access_email_events (
+  id BIGSERIAL PRIMARY KEY,
+  invite_id BIGINT NOT NULL REFERENCES lb_creator_access_invites(id) ON DELETE CASCADE,
+  resend_event_id TEXT NOT NULL UNIQUE,
+  resend_email_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  occurred_at TIMESTAMPTZ NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_lb_creator_access_email_events_invite_time
+  ON lb_creator_access_email_events(invite_id, occurred_at DESC);
+
 -- Collaborators on a lyric (sharing). One row per invited email per lyric.
 -- Handles both registered users (user_id set) and people who have no account
 -- yet (user_id stays NULL until they sign up with the invited email).

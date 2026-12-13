@@ -11,6 +11,8 @@
  *  - EMAIL_FROM          (optional) verified sender, e.g. "DabzAudio <no-reply@dabzaudio.com>"
  *  - APP_BASE_URL        (optional) public URL of the frontend, used in reset links
  *  - CORS_ORIGIN         comma-separated exact HTTPS frontend origins; required in production
+ *  - CREATOR_ACCESS_ADMIN_EMAILS  comma-separated emails allowed to manage invitations
+ *  - CREATOR_ACCESS_EMAIL_HASH_KEY  32+ byte secret for email-bound invitation matching
  *  - TRUST_PROXY_HOPS    (optional) trusted proxy count; defaults to 1 in production
  *  - MFA_ENCRYPTION_KEY  (optional until MFA enrollment; 32 random bytes as 64 hex chars)
  *  - NODE_ENV=production  enables SSL + secure cookies
@@ -45,6 +47,11 @@ import { registerAIRoutes } from "./ai.js";
 import { registerVocalEngineRoutes } from "./vocal-engine.js";
 import { registerPlaybackRoutes } from "./playback.js";
 import { registerTransferRoutes } from "./transfers.js";
+import {
+  handleCreatorAccessResendWebhook,
+  redeemCreatorAccessInvite,
+  registerCreatorAccessRoutes
+} from "./creator-access.js";
 import { rateLimit, sharedRateLimit } from "./rate-limit.js";
 import { ensureUniqueUsername, validateUsername } from "./username.js";
 import { listCountries, normalizeCountryCode } from "./country-routing.js";
@@ -90,6 +97,8 @@ app.use(
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);
 // Paystack webhook also needs the RAW body to verify its HMAC signature.
 app.post("/api/paystack/webhook", express.raw({ type: "application/json" }), paystackWebhookHandler);
+// Resend signatures cover the exact request bytes, so verify before JSON parsing.
+app.post("/api/resend/webhook", express.raw({ type: "application/json" }), handleCreatorAccessResendWebhook);
 
 // Allow base64 image payloads for avatar uploads (default 100kb is too small).
 app.use(express.json({ limit: "8mb" }));
@@ -126,6 +135,9 @@ registerPlaybackRoutes(app);
 
 // Transfer files — four-day file storage with retained sender history.
 registerTransferRoutes(app);
+
+// Private Creator Access campaign management and single-use invite validation.
+registerCreatorAccessRoutes(app);
 
 // Self-delete account (irreversible). Deletes the user row; cascades to
 // profiles, lyrics, collaborations, contracts, invoices, reset tokens, etc.
@@ -242,10 +254,12 @@ app.post("/api/auth/signup", sharedRateLimit({
       genre = "",
       influences = "",
       experience = "",
-      countryCode = ""
+      countryCode = "",
+      creatorAccessToken = ""
     } = req.body || {};
 
-    if (!email || !EMAIL_RE.test(email)) {
+    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (!EMAIL_RE.test(normalizedEmail)) {
       return res.status(400).json({ error: "Enter a valid email address." });
     }
     if (!password || String(password).length < 8) {
@@ -253,12 +267,19 @@ app.post("/api/auth/signup", sharedRateLimit({
     }
     const normalizedCountry = normalizeCountryCode(countryCode);
     if (!normalizedCountry) return res.status(400).json({ error: "Select a valid country." });
+    if (creatorAccessToken && typeof creatorAccessToken !== "string") {
+      return res.status(400).json({ error: "This Creator Access invitation is invalid or has expired." });
+    }
 
-    const exists = await pool.query("SELECT id FROM lb_users WHERE email = $1", [
-      email.toLowerCase()
+    const exists = await pool.query("SELECT id FROM lb_users WHERE LOWER(email) = $1", [
+      normalizedEmail
     ]);
     if (exists.rows.length) {
-      return res.status(409).json({ error: "An account with that email already exists." });
+      return res.status(409).json({
+        error: creatorAccessToken
+          ? "Creator Access invitations are for new DabzAudio accounts. Sign in to your existing account."
+          : "An account with that email already exists."
+      });
     }
 
     const password_hash = await bcrypt.hash(String(password), 10);
@@ -268,7 +289,7 @@ app.post("/api/auth/signup", sharedRateLimit({
       await client.query("BEGIN");
       const u = await client.query(
         "INSERT INTO lb_users (email, password_hash, billing_exempt, country_code) VALUES ($1, $2, FALSE, $3) RETURNING id, email, country_code, auth_version",
-        [email.toLowerCase(), password_hash, normalizedCountry]
+        [normalizedEmail, password_hash, normalizedCountry]
       );
       user = u.rows[0];
       await client.query(
@@ -285,6 +306,13 @@ app.post("/api/auth/signup", sharedRateLimit({
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [user.id, displayName, artistName, genre, influences, experience, username]
       );
+      if (creatorAccessToken) {
+        await redeemCreatorAccessInvite(client, {
+          token: creatorAccessToken,
+          email: user.email,
+          userId: user.id
+        });
+      }
       await client.query("COMMIT");
     } catch (e) {
       await client.query("ROLLBACK");
@@ -301,6 +329,9 @@ app.post("/api/auth/signup", sharedRateLimit({
     recordSuccessfulLogin(req, user, false)
       .catch((err) => console.error("Signup device tracking failed:", err.message));
   } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({ error: err.message });
+    }
     console.error("signup error", err);
     res.status(500).json({ error: "Could not create account." });
   }

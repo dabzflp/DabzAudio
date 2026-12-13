@@ -1,0 +1,319 @@
+import assert from "node:assert/strict";
+import { Readable } from "node:stream";
+import test from "node:test";
+
+process.env.CREATOR_ACCESS_ADMIN_EMAILS = "admin@example.com";
+process.env.CREATOR_ACCESS_EMAIL_HASH_KEY = "creator-access-email-test-key".padEnd(32, "x");
+process.env.APP_BASE_URL = "https://dabzaudio.test";
+process.env.RESEND_API_KEY = "re_creator_access_test_key";
+process.env.RESEND_WEBHOOK_SECRET = `whsec_${Buffer.alloc(32, "w").toString("base64")}`;
+
+const requests = [];
+const responses = [
+  { status: 200, body: { id: "email-1" } },
+  { status: 503, body: { name: "application_error", message: "provider unavailable" } }
+];
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+  requests.push({ url, options });
+  const response = responses.shift();
+  return new Response(JSON.stringify(response.body), {
+    status: response.status,
+    headers: { "Content-Type": "application/json" }
+  });
+};
+
+const { pool } = await import("../db.js");
+const { Webhook } = await import("standardwebhooks");
+const {
+  handleCreatorAccessResendWebhook,
+  registerCreatorAccessRoutes
+} = await import("../creator-access.js");
+
+test.after(() => {
+  globalThis.fetch = originalFetch;
+});
+
+test("sends an individual Creator Access email and returns a manual link if delivery fails", async () => {
+  const originalConnect = pool.connect;
+  const originalQuery = pool.query;
+  const storedInviteParams = [];
+  const statusUpdates = [];
+  let campaignId = 40;
+  let inviteId = 400;
+  pool.connect = async () => {
+    const id = campaignId++;
+    return {
+      async query(sql, params = []) {
+        if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+        if (sql.includes("SELECT id FROM lb_users")) return { rows: [] };
+        if (sql.includes("SELECT id") && sql.includes("lb_creator_access_invites")) return { rows: [] };
+        if (sql.includes("INSERT INTO lb_creator_access_campaigns")) {
+          return { rows: [{ id, expires_at: new Date(Date.now() + 60 * 86400000) }] };
+        }
+        if (sql.includes("INSERT INTO lb_creator_access_invites")) {
+          storedInviteParams.push(params);
+          return { rows: [{ id: inviteId++ }] };
+        }
+        throw new Error("Unexpected database query: " + sql);
+      },
+      release() {}
+    };
+  };
+  pool.query = async (sql, params = []) => {
+    if (sql.includes("COUNT(*) AS issued")) {
+      return {
+        rows: [{
+          issued: "1", sent: "1", delivered: "1", failed: "0", bounced: "0",
+          complained: "0", opened: "0", clicked: "0", redeemed: "0", expired: "0"
+        }]
+      };
+    }
+    if (sql.includes("SELECT i.id, c.name")) {
+      return {
+        rows: [{
+          id: "400",
+          campaign_name: "DabzAudio Creator Access - Individual",
+          recipient_email_encrypted: storedInviteParams[0][4],
+          email_status: "sent",
+          email_sent_at: new Date(),
+          expires_at: new Date(Date.now() + 60 * 86400000),
+          redeemed_at: null,
+          events: []
+        }]
+      };
+    }
+    statusUpdates.push({ sql, params });
+    return { rows: [] };
+  };
+
+  try {
+    const routes = new Map();
+    registerCreatorAccessRoutes({
+      get: (route, ...handlers) => routes.set("GET " + route, handlers),
+      post: (route, ...handlers) => routes.set("POST " + route, handlers)
+    });
+    const handler = routes.get("POST /api/admin/creator-access/invites").at(-1);
+    async function call(email, file) {
+      const response = {
+        statusCode: 200,
+        status(code) { this.statusCode = code; return this; },
+        json(value) { this.payload = value; return this; }
+      };
+      await handler({
+        body: { email },
+        file,
+        user: { id: 8 },
+        protocol: "https",
+        get: () => "dabzaudio.test"
+      }, response);
+      return response;
+    }
+
+    const sent = await call("first@example.com", {
+      originalname: "welcome-pack.pdf",
+      buffer: Buffer.from("%PDF-1.7\nCreator Access information")
+    });
+    assert.equal(sent.statusCode, 201);
+    assert.equal(sent.payload.sent, true);
+    assert.equal(requests[0].url, "https://api.resend.com/emails");
+    const sentEmail = JSON.parse(requests[0].options.body);
+    assert.equal(sentEmail.to, "first@example.com");
+    assert.equal(sentEmail.subject, "You're invited to DabzAudio Lyric Book");
+    assert.deepEqual(sentEmail.attachments, [{
+      filename: "welcome-pack.pdf",
+      content: Buffer.from("%PDF-1.7\nCreator Access information").toString("base64"),
+      content_type: "application/pdf"
+    }]);
+    assert.deepEqual(sentEmail.tags, [{ name: "creator_access_invite_id", value: "400" }]);
+    assert.match(sentEmail.html, /Your Lyric Book invitation/);
+    assert.match(sentEmail.html, /30-day free trial/);
+    assert.doesNotMatch(sentEmail.html, /DabzAudio Creator Access/);
+    assert.match(sentEmail.html, /border:1px solid #ff7a00/);
+    assert.match(sentEmail.html, /height:18px/);
+    assert.doesNotMatch(sentEmail.html, />DA<\/div>/);
+    assert.match(sentEmail.html, /https:\/\/dabzaudio\.test\/lyric-book\/signup\.html#creatorAccess=/);
+
+    const failed = await call("second@example.com");
+    assert.equal(failed.statusCode, 502);
+    assert.equal(failed.payload.inviteCreated, true);
+    assert.equal(failed.payload.emailAccepted, false);
+    assert.match(failed.payload.inviteUrl, /#creatorAccess=/);
+    assert.equal(JSON.parse(requests[1].options.body).attachments, undefined);
+    assert.equal(storedInviteParams.length, 2);
+    assert.ok(storedInviteParams.every((params) =>
+      !JSON.stringify(params).includes("first@example.com")
+      && !JSON.stringify(params).includes("second@example.com")
+    ));
+    assert.equal(statusUpdates.filter(({ sql }) => sql.includes("email_status = 'sent'")).length, 1);
+    assert.equal(statusUpdates.filter(({ sql }) => sql.includes("email_status = 'failed'")).length, 1);
+
+    const activityHandler = routes.get("GET /api/admin/creator-access/activity").at(-1);
+    const activityResponse = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.payload = value; return this; }
+    };
+    await activityHandler({}, activityResponse);
+    assert.equal(activityResponse.statusCode, 200);
+    assert.equal(activityResponse.payload.invites[0].recipientEmail, "first@example.com");
+    assert.equal(activityResponse.payload.summary.issued, "1");
+  } finally {
+    pool.connect = originalConnect;
+    pool.query = originalQuery;
+  }
+});
+
+test("accepts a single verified PDF attachment and rejects other files", async () => {
+  const routes = new Map();
+  registerCreatorAccessRoutes({
+    get: (route, ...handlers) => routes.set("GET " + route, handlers),
+    post: (route, ...handlers) => routes.set("POST " + route, handlers)
+  });
+  const upload = routes.get("POST /api/admin/creator-access/invites").at(-2);
+  const boundary = "creator-access-test-boundary";
+
+  async function parseUpload({ filename, contentType, content }) {
+    const body = [
+      `--${boundary}\r\nContent-Disposition: form-data; name="email"\r\n\r\nartist@example.com\r\n`,
+      `--${boundary}\r\nContent-Disposition: form-data; name="pdf"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`,
+      content,
+      `\r\n--${boundary}--\r\n`
+    ].join("");
+    const request = Readable.from([Buffer.from(body)]);
+    request.method = "POST";
+    request.headers = {
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+      "content-length": String(Buffer.byteLength(body))
+    };
+    const response = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.payload = value; return this; }
+    };
+
+    await new Promise((resolve) => {
+      upload(request, response, resolve);
+      const json = response.json.bind(response);
+      response.json = (value) => {
+        json(value);
+        resolve();
+        return response;
+      };
+    });
+    return { request, response };
+  }
+
+  const accepted = await parseUpload({
+    filename: "guide.pdf",
+    contentType: "application/pdf",
+    content: "%PDF-1.7\nGuide"
+  });
+  assert.equal(accepted.response.statusCode, 200);
+  assert.equal(accepted.request.file.originalname, "guide.pdf");
+  assert.equal(accepted.request.file.buffer.subarray(0, 5).toString("ascii"), "%PDF-");
+
+  const wrongContent = await parseUpload({
+    filename: "guide.pdf",
+    contentType: "application/pdf",
+    content: "not a PDF"
+  });
+  assert.equal(wrongContent.response.statusCode, 400);
+  assert.match(wrongContent.response.payload.error, /not a valid PDF/);
+
+  const wrongType = await parseUpload({
+    filename: "guide.txt",
+    contentType: "text/plain",
+    content: "not a PDF"
+  });
+  assert.equal(wrongType.response.statusCode, 400);
+  assert.match(wrongType.response.payload.error, /Choose a PDF/);
+
+  const tooLarge = await parseUpload({
+    filename: "guide.pdf",
+    contentType: "application/pdf",
+    content: `%PDF-1.7\n${"x".repeat(5 * 1024 * 1024)}`
+  });
+  assert.equal(tooLarge.response.statusCode, 413);
+  assert.match(tooLarge.response.payload.error, /5 MB or smaller/);
+});
+
+test("verifies signed Resend events, correlates invite tags, and deduplicates webhook retries", async () => {
+  const originalConnect = pool.connect;
+  const storedEvents = new Set();
+  const queries = [];
+  pool.connect = async () => ({
+    async query(sql, params = []) {
+      queries.push({ sql, params });
+      if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+      if (sql.includes("SELECT id, resend_email_id")) {
+        return { rows: [{ id: "400", resend_email_id: null }] };
+      }
+      if (sql.includes("INSERT INTO lb_creator_access_email_events")) {
+        if (storedEvents.has(params[1])) return { rows: [] };
+        storedEvents.add(params[1]);
+        return { rows: [{ id: 1 }] };
+      }
+      if (sql.includes("UPDATE lb_creator_access_invites")) return { rows: [] };
+      throw new Error("Unexpected database query: " + sql);
+    },
+    release() {}
+  });
+
+  const webhook = new Webhook(process.env.RESEND_WEBHOOK_SECRET);
+  const eventId = "evt-creator-access-1";
+  const timestamp = new Date();
+  const payload = {
+    type: "email.delivered",
+    created_at: timestamp.toISOString(),
+    data: {
+      email_id: "email-1",
+      tags: { creator_access_invite_id: "400" }
+    }
+  };
+  const body = Buffer.from(JSON.stringify(payload));
+  const signature = webhook.sign(eventId, timestamp, body);
+  const request = {
+    body,
+    get(name) {
+      return {
+        "svix-id": eventId,
+        "svix-timestamp": String(Math.floor(timestamp.getTime() / 1000)),
+        "svix-signature": signature
+      }[name];
+    }
+  };
+  function response() {
+    return {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.payload = value; return this; }
+    };
+  }
+
+  try {
+    const accepted = response();
+    await handleCreatorAccessResendWebhook(request, accepted);
+    assert.equal(accepted.statusCode, 200);
+    assert.equal(accepted.payload.received, true);
+    assert.equal(queries.filter(({ sql }) => sql.includes("INSERT INTO lb_creator_access_email_events")).length, 1);
+
+    const duplicate = response();
+    await handleCreatorAccessResendWebhook(request, duplicate);
+    assert.equal(duplicate.statusCode, 200);
+    assert.equal(duplicate.payload.duplicate, true);
+    assert.equal(queries.filter(({ sql }) => sql.includes("INSERT INTO lb_creator_access_email_events")).length, 2);
+    assert.equal(queries.filter(({ sql }) => sql.includes("UPDATE lb_creator_access_invites")).length, 1);
+
+    const invalid = response();
+    await handleCreatorAccessResendWebhook({
+      ...request,
+      get(name) {
+        return name === "svix-signature" ? "v1,invalid" : request.get(name);
+      }
+    }, invalid);
+    assert.equal(invalid.statusCode, 400);
+  } finally {
+    pool.connect = originalConnect;
+  }
+});

@@ -11,6 +11,8 @@ import { Resend } from "resend";
 
 const apiKey = process.env.RESEND_API_KEY || "";
 const FROM = process.env.EMAIL_FROM || "DabzAudio <onboarding@resend.dev>";
+const DEFAULT_EMAIL_BRAND_MARK = `<div style="width:40px;height:40px;border-radius:10px;background:#2b2b2b;color:#ff7a00;font-weight:700;display:flex;align-items:center;justify-content:center">DA</div>`;
+const CREATOR_ACCESS_EMAIL_BRAND_MARK = `<div style="width:40px;height:40px;box-sizing:border-box;border:1px solid #ff7a00;border-radius:10px;background:#2b2b2b;display:flex;align-items:center;justify-content:center;gap:3px"><span style="display:block;width:4px;height:9px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:18px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:13px;border-radius:2px;background:#ff7a00"></span><span style="display:block;width:4px;height:7px;border-radius:2px;background:#ff7a00"></span></div>`;
 const configuredBaseUrl = (process.env.APP_BASE_URL || "https://dabzaudio.com/lyric-book").replace(/\/$/, "");
 const APP_BASE_URL = /\/lyric-book$/i.test(configuredBaseUrl)
   ? configuredBaseUrl
@@ -81,13 +83,44 @@ export async function sendShareInvite(to, { inviterName, lyricTitle, acceptUrl, 
   return { sent: true };
 }
 
+export async function sendCreatorAccessInvite(to, { inviteUrl, expiresAt, inviteId, attachment }) {
+  const expires = new Date(expiresAt).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC"
+  });
+  const subject = "You're invited to DabzAudio Lyric Book";
+  const html = shell(`
+    <h2 style="color:#fff;margin:0 0 12px">Your Lyric Book invitation</h2>
+    <p style="color:#9b9b9b;line-height:1.5">You've been invited to join DabzAudio Lyric Book, our songwriting workspace for writing and organizing your lyrics. This one-time invitation is linked to the email address receiving this message and expires on <b style="color:#fff">${expires}</b>.</p>
+    <p style="color:#9b9b9b;line-height:1.5">Create a new account with this email address to start your 30-day free trial. No payment method is required.</p>
+    ${ctaButton(inviteUrl, "Accept your invitation")}
+    <p style="color:#6f6f6f;font-size:12px">Already have a Lyric Book account? This invitation is for new accounts only. If you weren't expecting it, you can ignore this email.</p>`,
+  CREATOR_ACCESS_EMAIL_BRAND_MARK);
+
+  if (!resend) return { sent: false };
+  const result = await resend.emails.send({
+    from: FROM,
+    to,
+    subject,
+    html,
+    ...(attachment ? { attachments: [attachment] } : {}),
+    tags: [{ name: "creator_access_invite_id", value: String(inviteId) }]
+  });
+  if (result.error) {
+    throw new Error(result.error.message || "Resend could not deliver the Creator Access invitation.");
+  }
+  return { sent: true, messageId: result.data?.id };
+}
+
 // Shared email chrome (dark card with the DabzAudio badge).
-function shell(inner) {
+function shell(inner, brandMark = DEFAULT_EMAIL_BRAND_MARK) {
   return `
   <div style="background:#111111;padding:32px;font-family:Arial,Helvetica,sans-serif;color:#eaeaea">
     <div style="max-width:520px;margin:0 auto;background:#161616;border-radius:14px;padding:28px">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
-        <div style="width:40px;height:40px;border-radius:10px;background:#2b2b2b;color:#ff7a00;font-weight:700;display:flex;align-items:center;justify-content:center">DA</div>
+        ${brandMark}
         <div style="font-size:18px;font-weight:700;color:#fff">DabzAudio</div>
       </div>
       ${inner}

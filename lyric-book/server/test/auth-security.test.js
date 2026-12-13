@@ -5,6 +5,7 @@ process.env.JWT_SECRET = "auth-security-test-key-that-is-long-enough";
 process.env.MFA_ENCRYPTION_KEY = "a".repeat(64);
 const security = await import("../auth-security.js");
 const auth = await import("../auth.js");
+const { pool } = await import("../db.js");
 
 test("validates RFC 6238 TOTP codes within the configured clock window", () => {
   const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
@@ -26,4 +27,61 @@ test("encrypts TOTP secrets and recovery codes are normalized before hashing", (
 test("signed sessions carry an auth version for password-reset revocation", () => {
   const token = auth.signToken({ id: 7, email: "artist@example.com", auth_version: 3 });
   assert.equal(auth.verifyToken(token).av, 3);
+});
+
+test("Creator Access admin endpoints authenticate users without requiring paid access", async () => {
+  const originalQuery = pool.query;
+  pool.query = async () => ({
+    rows: [{
+      country_code: null,
+      billing_exempt: false,
+      unlimited_access: false,
+      auth_version: 0,
+      status: null,
+      trial_ends_at: null,
+      current_period_end: null
+    }]
+  });
+
+  try {
+    for (const [path, method] of [
+      ["/api/admin/creator-access/status", "GET"],
+      ["/api/admin/creator-access/campaigns", "POST"],
+      ["/api/admin/creator-access/invites", "POST"],
+      ["/api/admin/creator-access/activity", "GET"]
+    ]) {
+      const token = auth.signToken({ id: 7, email: "admin@example.com" });
+      let nextCalled = false;
+      const response = {
+        statusCode: 200,
+        status(code) { this.statusCode = code; return this; },
+        json() { return this; },
+        clearCookie() {}
+      };
+
+      await auth.requireAuth({
+        headers: { authorization: `Bearer ${token}` },
+        method,
+        path
+      }, response, () => { nextCalled = true; });
+
+      assert.equal(nextCalled, true);
+    }
+
+    const token = auth.signToken({ id: 7, email: "admin@example.com" });
+    const response = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json() { return this; },
+      clearCookie() {}
+    };
+    await auth.requireAuth({
+      headers: { authorization: `Bearer ${token}` },
+      method: "GET",
+      path: "/api/lyrics"
+    }, response, () => {});
+    assert.equal(response.statusCode, 428);
+  } finally {
+    pool.query = originalQuery;
+  }
 });

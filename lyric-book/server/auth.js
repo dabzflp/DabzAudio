@@ -58,7 +58,11 @@ const ACCESS_EXEMPT_PATHS = new Set([
   "/api/auth/mfa/status",
   "/api/auth/mfa/setup",
   "/api/auth/mfa/enable",
-  "/api/auth/mfa/disable"
+  "/api/auth/mfa/disable",
+  "/api/admin/creator-access/status",
+  "/api/admin/creator-access/campaigns",
+  "/api/admin/creator-access/invites",
+  "/api/admin/creator-access/activity"
 ]);
 
 export async function requireAuth(req, res, next) {
