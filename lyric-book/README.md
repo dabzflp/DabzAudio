@@ -111,10 +111,53 @@ npm run migrate        # create tables
 npm start              # API + static frontend on http://localhost:4000
 ```
 
+### Test Creator Access locally
+
+1. Make sure `DATABASE_URL` in `lyric-book/server/.env` points to your **local** PostgreSQL database, then run `npm run migrate` from `lyric-book/server`.
+2. Add these settings to `lyric-book/server/.env` (the `.env` beside `package.json`), using the email on your DabzAudio account:
+
+   ```env
+   CREATOR_ACCESS_ADMIN_EMAILS="your-account@example.com"
+   CREATOR_ACCESS_EMAIL_HASH_KEY="paste-the-output-of-openssl-rand-hex-32-here"
+   ```
+
+   Generate the key in a terminal with `openssl rand -hex 32`. Keep it private and stable; it protects both
+   email matching and encrypted recipient addresses, so changing it prevents pending invite matching and
+   decrypting saved campaign recipients.
+   For local testing, `APP_BASE_URL` should be `http://localhost:4000` or unset.
+3. Stop and restart `npm start` so the API loads the new settings and Creator Access routes.
+4. Sign in at `http://localhost:4000/lyric-book/login.html`. The **Creator Access**
+   link appears in the Lyric Book header for an authorized account. You can also
+   open `http://localhost:4000/lyric-book/creator-access-admin.html` directly.
+5. Test the single-email option with an address you control that has **not** already registered. It sends immediately through Resend and optionally accepts one PDF attachment up to 5 MB; the bulk CSV option only downloads links and does not send email. The activity panel records invitation delivery state and signup redemption. Resend delivery/open/click events require the webhook setup described below.
+
+Existing accounts are intentionally skipped. Do not import your full campaign list until this local test works.
+
 ## Deploy to Railway
 
 1. Create a **new service** from this repo with root `lyric-book/` (Procfile: `web: node server/start.js`).
 2. Set Variables: `DATABASE_URL`, `JWT_SECRET`, `APP_BASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `CORS_ORIGIN`, `NODE_ENV=production`.
+   To manage Creator Access campaigns, also set `CREATOR_ACCESS_ADMIN_EMAILS`
+   to the comma-separated email address(es) of authorized DabzAudio accounts
+   and    `CREATOR_ACCESS_EMAIL_HASH_KEY` to a stable secret generated with
+   `openssl rand -hex 32`. Keep the key private and stable; rotating it
+   invalidates pending invitation email matches and prevents decrypting saved campaign recipients.
+   Then sign in with an authorized account; its Lyric Book header shows the
+   **Creator Access** link. Alternatively, open
+   `/lyric-book/creator-access-admin.html` directly to send a single invitation
+   through Resend, optionally with one PDF attachment up to 5 MB, or import a
+   recipient CSV and download personalized links for your marketing platform.
+   Bulk CSV campaigns are not emailed by the app.
+   For Resend activity tracking, configure `RESEND_WEBHOOK_SECRET` with the signing
+   secret from a Resend webhook, then point that webhook to
+   `https://<your-api-service-domain>/api/resend/webhook`. Subscribe to
+   `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`,
+   `email.complained`, `email.failed`, `email.suppressed`, `email.opened`, and
+   `email.clicked`. Enable open/click tracking for the sender domain in Resend if
+   you want those events; they may be incomplete. The endpoint verifies Resend's
+   signed raw request and stores only event type, timestamp, and provider IDs.
+   CSV links sent through another platform are not tracked by this webhook, though
+   their invitation creation, expiry, and redemption still appear in the activity panel.
    For transfers, attach a persistent Railway volume to this service (for
    example mounted at `/data`) and set `TRANSFER_DIR=/data/transfers`. The
    temporary 5 GB volume setup uses a 2 GB maximum per transfer and a 2 GB

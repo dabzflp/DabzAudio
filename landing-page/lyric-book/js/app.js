@@ -17,6 +17,7 @@
 
   const els = {
     who: document.getElementById("who"),
+    creatorAccessBtn: document.getElementById("creatorAccessBtn"),
     countryFlag: document.getElementById("countryFlag"),
     logoutBtn: document.getElementById("logoutBtn"),
     deleteAccountBtn: document.getElementById("deleteAccountBtn"),
@@ -105,6 +106,7 @@
       renderCountryFlag(me.user.countryCode);
       renderAvatar(me.profile && me.profile.avatarUrl, name);
       loadMembershipStatus();
+      showCreatorAccessLink();
     } catch {
       window.LB.clearToken();
       location.replace("login.html");
@@ -136,6 +138,18 @@
     els.countryFlag.title = name;
     els.countryFlag.setAttribute("aria-label", `Country: ${name}`);
     els.countryFlag.hidden = false;
+  }
+
+  async function showCreatorAccessLink() {
+    if (!els.creatorAccessBtn) return;
+    try {
+      await window.LB.apiFetch("/api/admin/creator-access/status");
+      els.creatorAccessBtn.hidden = false;
+    } catch (error) {
+      if (![401, 403].includes(error.status)) {
+        console.error("Could not check Creator Access permissions:", error.message);
+      }
+    }
   }
 
   async function loadMembershipStatus() {

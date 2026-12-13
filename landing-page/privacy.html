@@ -82,6 +82,13 @@
         you contact us or subscribe via our forms.
       </li>
       <li>
+        <strong>Creator Access invitations</strong> &mdash; when an authorized DabzAudio administrator creates an
+        invitation, we retain a keyed email hash, an encrypted recipient address, an invitation-token hash, expiry
+        dates, and redemption status. For invitations sent through Resend, we also record delivery, bounce, open, and
+        click event types and timestamps. CSV campaigns export recipient-specific links for your chosen marketing
+        platform and are not emailed by us.
+      </li>
+      <li>
         <strong>Technical and security logs</strong> &mdash; standard connection metadata (such as IP address, browser
         user agent, request timestamps, and diagnostic errors) needed to keep the service reliable, secure, and free
         from abuse.
@@ -93,7 +100,7 @@
     <ul>
       <li><strong>Contract:</strong> to register your account and provide the tools, storage, collaboration, transfers, and paid features you request.</li>
       <li><strong>Legitimate interests:</strong> to secure our platform, prevent fraud and abuse, maintain reliability, and moderate public community areas, balanced against your rights.</li>
-      <li><strong>Consent:</strong> where you opt in to non-essential advertising cookies on public pages or subscribe to optional updates (you can withdraw consent at any time).</li>
+      <li><strong>Consent:</strong> where you opt in to non-essential advertising cookies, subscribe to optional updates, or receive marketing invitations based on your consent (you can withdraw consent at any time).</li>
       <li><strong>Legal obligation:</strong> to meet applicable financial, tax, accounting, or statutory compliance duties.</li>
     </ul>
 
@@ -102,6 +109,16 @@
       We use your personal data to operate and maintain your account, deliver requested tools and collaboration
       features, send transactional emails you trigger (such as verification, invitations, transfer notices, receipts,
       and password resets), process payments, and protect platform integrity. <strong>We do not sell your personal data.</strong>
+    </p>
+    <p>
+      <strong>Creator Access campaigns:</strong> we use the recipient address supplied by an authorized administrator
+      to exclude existing accounts, create one-time email-bound links, and record redemption. For individual
+      invitations sent by email, the recipient address and invitation link are sent to our transactional email
+      provider for delivery. Recipient addresses are encrypted at rest so authorized administrators can identify
+      invitations in the activity view; keyed hashes validate an invitation against the email used at signup. For
+      Resend emails, we store event types and timestamps for delivery, bounce, open, and click activity, but not
+      click URLs, IP addresses, or browser details. Open and click events depend on the sender's tracking settings
+      and may not be complete.
     </p>
     <p>
       <strong>AI-assisted features:</strong> When you choose to use Lyric Book AI features (such as Smart search or lyric
@@ -146,6 +163,7 @@
     <h2>6. Data retention</h2>
     <ul>
       <li><strong>File transfers:</strong> uploaded file bytes and download links expire <strong>4 days</strong> after upload completion; transfer details remain in the sender's history until deleted.</li>
+      <li><strong>Creator Access invitations:</strong> encrypted recipient addresses, keyed email and token hashes, redemption records, and Resend event history are automatically deleted within 31 days after the 60-day invitation window expires. Resend's own handling and retention are governed by its applicable terms.</li>
       <li><strong>Vocal Engine:</strong> DabzAudio does not persist the original upload. Processed results remain in your private library until you delete them or delete your account. ElevenLabs' handling and retention are governed by its applicable service and data-processing terms.</li>
       <li><strong>Account data and workspace content:</strong> kept while your account is active or as needed to provide the service. Deleting your account removes your profile and stored creative content, subject to limited records we must retain for legal, tax, or payment compliance.</li>
       <li><strong>Technical and security logs:</strong> retained only for a limited operational period needed for security and troubleshooting.</li>

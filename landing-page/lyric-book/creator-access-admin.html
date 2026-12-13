@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>Creator Access Dashboard | DabzAudio</title>
+  <script src="../assets/js/theme.js"></script>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="../assets/css/dabz-glass.css" />
+  <link rel="stylesheet" href="../assets/css/theme.css" />
+  <link rel="stylesheet" href="../assets/css/product-skin.css" />
+  <link rel="stylesheet" href="css/ui.css" />
+  <link rel="stylesheet" href="css/creator-access-admin.css" />
+  <link rel="icon" type="image/png" href="../assets/img/dabzaudiobck.png" />
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+</head>
+<body class="creator-dashboard dabz-lite">
+  <header class="dashboard-topbar" data-theme-slot>
+    <a class="dashboard-brand" href="app.html" aria-label="DabzAudio Lyric Book">
+      <span class="dashboard-brand-mark" aria-hidden="true">DΛ</span>
+      <span class="dashboard-brand-copy">
+        <strong>DabzAudio</strong>
+        <small>LYRIC BOOK · ADMIN</small>
+      </span>
+    </a>
+    <div class="topbar-actions">
+      <span class="secure-session"><span aria-hidden="true"></span>Private admin</span>
+      <a class="topbar-back" href="app.html">← Lyric Book</a>
+    </div>
+  </header>
+
+  <div class="dashboard-layout">
+    <aside class="dashboard-sidebar" aria-label="Creator Access navigation">
+      <p class="sidebar-label">CAMPAIGN MANAGEMENT</p>
+      <nav class="dashboard-nav">
+        <a class="dashboard-nav-link active" href="#overview"><span aria-hidden="true">▦</span> Overview</a>
+        <a class="dashboard-nav-link" href="#invite-tools"><span aria-hidden="true">＋</span> Create invitations</a>
+        <a class="dashboard-nav-link" href="#activity"><span aria-hidden="true">≡</span> Activity log</a>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-security-card">
+        <span class="security-icon" aria-hidden="true">✓</span>
+        <strong>Protected workspace</strong>
+        <p>Only allowlisted administrators can view recipient activity or create invitations.</p>
+      </div>
+      <div class="sidebar-footer">DabzAudio Creator Access</div>
+    </aside>
+
+    <main class="dashboard-main" id="overview">
+      <div class="dashboard-heading">
+        <div>
+          <p class="eyebrow">CREATOR ACCESS <span>/</span> OVERVIEW</p>
+          <h1>Campaign dashboard</h1>
+          <p class="dashboard-subtitle">Create invitations and follow each recipient from delivery to signup.</p>
+        </div>
+        <div class="dashboard-heading-actions">
+          <span class="last-updated" id="lastUpdated">Activity not loaded</span>
+          <button class="button button-secondary" id="refreshActivityBtn" type="button">
+            <span aria-hidden="true">↻</span> Refresh
+          </button>
+          <a class="button button-primary" href="#invite-tools"><span aria-hidden="true">＋</span> New invitation</a>
+        </div>
+      </div>
+
+      <div class="access-status is-pending" id="adminStatus" role="status" aria-live="polite">
+        <span class="status-indicator" aria-hidden="true"></span>
+        Checking administrator access…
+      </div>
+
+      <div class="dashboard-content" id="dashboardContent" hidden>
+        <section class="metric-grid" id="activitySummary" aria-label="Campaign summary"></section>
+
+        <div class="insights-grid">
+          <section class="dashboard-panel performance-panel" aria-labelledby="performanceTitle">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">PERFORMANCE</p>
+                <h2 id="performanceTitle">Invitation funnel</h2>
+                <p class="panel-description">Progress across all issued invitations.</p>
+              </div>
+              <span class="panel-period">All time</span>
+            </div>
+            <div class="funnel-list" id="activityFunnel"></div>
+          </section>
+
+          <section class="dashboard-panel health-panel" aria-labelledby="healthTitle">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">DELIVERY HEALTH</p>
+                <h2 id="healthTitle">Needs attention</h2>
+              </div>
+            </div>
+            <div class="health-list" id="activityHealth"></div>
+            <p class="health-footnote">These counts are unique invitations, not total event occurrences.</p>
+          </section>
+        </div>
+
+        <section class="dashboard-section" id="invite-tools" aria-labelledby="inviteToolsTitle">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">INVITATION TOOLS</p>
+              <h2 id="inviteToolsTitle">Grow your creator community</h2>
+              <p class="panel-description">Send a personal invitation or prepare individual links for a campaign.</p>
+            </div>
+          </div>
+          <div class="tool-grid">
+            <section class="dashboard-panel tool-card" aria-labelledby="singleInviteTitle">
+              <div class="tool-card-heading">
+                <span class="tool-icon orange" aria-hidden="true">✉</span>
+                <div>
+                  <p class="eyebrow">ONE RECIPIENT</p>
+                  <h3 id="singleInviteTitle">Send an invitation</h3>
+                </div>
+              </div>
+              <form id="singleInviteForm" novalidate>
+                <div class="dashboard-field">
+                  <label for="singleInviteEmail">Recipient email</label>
+                  <input id="singleInviteEmail" type="email" maxlength="254" autocomplete="email" placeholder="name@example.com" required />
+                  <p class="field-help">Sent immediately using Resend. Only invite people who agreed to receive marketing emails.</p>
+                </div>
+                <div class="dashboard-field">
+                  <label for="singleInvitePdf">Attach a PDF <span class="field-optional">(optional)</span></label>
+                  <input id="singleInvitePdf" type="file" accept=".pdf,application/pdf" />
+                  <p class="field-help">The PDF will be included with this invitation email. Maximum file size: 5 MB.</p>
+                </div>
+                <button class="button button-primary button-wide" id="sendSingleInviteBtn" type="submit">
+                  Send invitation <span aria-hidden="true">→</span>
+                </button>
+                <div class="inline-result" id="singleInviteResult" role="status" aria-live="polite"></div>
+              </form>
+            </section>
+
+            <section class="dashboard-panel tool-card" aria-labelledby="csvCampaignTitle">
+              <div class="tool-card-heading">
+                <span class="tool-icon blue" aria-hidden="true">⇧</span>
+                <div>
+                  <p class="eyebrow">MULTIPLE RECIPIENTS</p>
+                  <h3 id="csvCampaignTitle">Create a CSV campaign</h3>
+                </div>
+              </div>
+              <form id="campaignForm">
+                <div class="dashboard-field">
+                  <label for="campaignName">Campaign name</label>
+                  <input id="campaignName" maxlength="120" value="DabzAudio Creator Access" required />
+                </div>
+                <div class="dashboard-field">
+                  <label for="recipientCsv">Recipient list</label>
+                  <input id="recipientCsv" type="file" accept=".csv,text/csv" required />
+                  <p class="field-help">Use an Email or Email Address column. Existing accounts, duplicates, and invalid addresses are skipped.</p>
+                </div>
+                <button class="button button-secondary button-wide" id="createCampaignBtn" type="submit">
+                  Create links and download CSV <span aria-hidden="true">↓</span>
+                </button>
+                <div class="inline-result" id="campaignResult" role="status" aria-live="polite"></div>
+              </form>
+            </section>
+          </div>
+          <p class="campaign-note"><span aria-hidden="true">i</span> Invitation links expire after 60 days. New accounts receive the existing 30-day trial. CSV links are not emailed by DabzAudio; send them through your chosen marketing platform.</p>
+        </section>
+
+        <section class="dashboard-panel activity-panel" id="activity" aria-labelledby="activityTitle">
+          <div class="section-heading activity-heading">
+            <div>
+              <p class="eyebrow">RECENT ACTIVITY</p>
+              <h2 id="activityTitle">Invitation activity</h2>
+              <p class="panel-description">Review email events, link status, and signup progress for each recipient.</p>
+            </div>
+            <div class="activity-controls">
+              <label class="sr-only" for="activitySearch">Search invitations</label>
+              <input id="activitySearch" class="activity-search" type="search" placeholder="Search recipients or campaigns" autocomplete="off" />
+              <label class="sr-only" for="activityFilter">Filter invitations</label>
+              <select id="activityFilter" class="activity-filter">
+                <option value="all">All invitations</option>
+                <option value="sent">Sent via Resend</option>
+                <option value="delivered">Delivered</option>
+                <option value="engaged">Opened or clicked</option>
+                <option value="attention">Needs attention</option>
+                <option value="redeemed">Redeemed</option>
+                <option value="expired">Expired</option>
+                <option value="links">No Resend activity</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="activity-table">
+              <thead>
+                <tr>
+                  <th scope="col">Recipient</th>
+                  <th scope="col">Campaign</th>
+                  <th scope="col">Email activity</th>
+                  <th scope="col">Signup</th>
+                  <th scope="col">Link expiry</th>
+                </tr>
+              </thead>
+              <tbody id="activityRows"></tbody>
+            </table>
+          </div>
+          <div class="activity-empty" id="activityEmpty" hidden>
+            <span aria-hidden="true">⌕</span>
+            <strong>No invitations found</strong>
+            <p>Try another search or filter, or create a new invitation.</p>
+          </div>
+          <div class="activity-footer">
+            <p id="activityLimit"></p>
+            <div class="inline-result" id="activityStatus" role="status" aria-live="polite"></div>
+          </div>
+          <p class="tracking-note">Resend delivery, open, and click events appear after its webhook is configured. Opens and clicks depend on Resend tracking settings. CSV links sent elsewhere show signup and expiry only.</p>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/creator-access-admin.js"></script>
+</body>
+</html>

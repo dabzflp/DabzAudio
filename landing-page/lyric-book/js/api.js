@@ -117,7 +117,8 @@
   }
 
   async function apiFetch(path, opts = {}) {
-    const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+    const isFormData = typeof FormData !== "undefined" && opts.body instanceof FormData;
+    const headers = Object.assign(isFormData ? {} : { "Content-Type": "application/json" }, opts.headers || {});
     const token = getToken();
     if (token) headers["Authorization"] = "Bearer " + token;
 
