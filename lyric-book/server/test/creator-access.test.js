@@ -121,7 +121,7 @@ test("restricts Creator Access administration to configured account emails", () 
     get: (route, ...handlers) => routes.set("GET " + route, handlers),
     post: (route, ...handlers) => routes.set("POST " + route, handlers)
   });
-  const adminGate = routes.get("POST /api/admin/creator-access/campaigns").at(-2);
+  const adminGate = routes.get("POST /api/admin/creator-access/campaigns").at(-3);
   const response = {
     statusCode: 200,
     status(code) { this.statusCode = code; return this; },

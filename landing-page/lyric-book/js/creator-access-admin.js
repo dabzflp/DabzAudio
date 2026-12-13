@@ -4,6 +4,7 @@
   const campaignForm = document.getElementById("campaignForm");
   const campaignResult = document.getElementById("campaignResult");
   const createCampaignButton = document.getElementById("createCampaignBtn");
+  const campaignPdf = document.getElementById("campaignPdf");
   const singleInviteForm = document.getElementById("singleInviteForm");
   const singleInviteEmail = document.getElementById("singleInviteEmail");
   const singleInvitePdf = document.getElementById("singleInvitePdf");
@@ -134,32 +135,52 @@
     event.preventDefault();
     clearResult(campaignResult);
     const file = document.getElementById("recipientCsv").files[0];
+    const pdf = campaignPdf.files[0];
     if (!file) {
       showResult(campaignResult, "err", "Choose a recipient CSV.");
       return;
     }
+    if (pdf && !pdf.name.toLowerCase().endsWith(".pdf")) {
+      showResult(campaignResult, "err", "Choose a PDF file to attach.");
+      campaignPdf.focus();
+      return;
+    }
+    if (pdf && pdf.size > 5 * 1024 * 1024) {
+      showResult(campaignResult, "err", "The PDF attachment must be 5 MB or smaller.");
+      campaignPdf.focus();
+      return;
+    }
 
     createCampaignButton.disabled = true;
-    createCampaignButton.textContent = "Creating invitation links…";
+    createCampaignButton.textContent = "Sending campaign via Resend…";
     try {
+      const formData = new FormData();
+      formData.append("name", document.getElementById("campaignName").value);
+      formData.append("csv", await file.text());
+      formData.append("sendEmails", "true");
+      if (pdf) formData.append("pdf", pdf);
       const campaign = await window.LB.apiFetch("/api/admin/creator-access/campaigns", {
         method: "POST",
-        body: JSON.stringify({
-          name: document.getElementById("campaignName").value,
-          csv: await file.text()
-        })
+        body: formData,
+        directApi: true
       });
       downloadCampaignCsv(campaign);
       showResult(
         campaignResult,
         "ok",
-        `${campaign.issuedCount} invitation links created. Skipped ${campaign.skippedExistingCount} existing accounts, ${campaign.skippedAlreadyInvitedCount} already invited, ${campaign.duplicateCount} duplicates, and ${campaign.invalidCount} invalid addresses. The CSV has been downloaded.`
+        `Sent ${campaign.sentCount} invitation emails via Resend; ${campaign.failedCount} failed. Created ${campaign.issuedCount} invitation links. Skipped ${campaign.skippedExistingCount} existing accounts, ${campaign.skippedAlreadyInvitedCount} already invited, ${campaign.duplicateCount} duplicates, and ${campaign.invalidCount} invalid addresses. The CSV with links and email status has been downloaded.`
       );
       campaignForm.reset();
       document.getElementById("campaignName").value = campaign.name;
       loadActivity();
     } catch (error) {
       const details = error.data || {};
+      if (details.campaignCreated && Array.isArray(details.invites)) {
+        downloadCampaignCsv(details);
+        campaignForm.reset();
+        document.getElementById("campaignName").value = details.name || "DabzAudio Creator Access";
+        loadActivity();
+      }
       const message = [
         error.message || "Could not create invitation links.",
         details.skippedExistingCount != null
@@ -169,7 +190,7 @@
       showResult(campaignResult, "err", message);
     } finally {
       createCampaignButton.disabled = false;
-      createCampaignButton.textContent = "Create links and download CSV ↓";
+      createCampaignButton.textContent = "Send emails and download CSV ↓";
     }
   });
 
@@ -440,8 +461,8 @@
 
   function downloadCampaignCsv(campaign) {
     const rows = [
-      ["email", "creator_access_link", "link_expires_at"],
-      ...campaign.invites.map((invite) => [invite.email, invite.url, campaign.expiresAt])
+      ["email", "creator_access_link", "link_expires_at", "email_status"],
+      ...campaign.invites.map((invite) => [invite.email, invite.url, campaign.expiresAt, invite.emailStatus])
     ];
     const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));

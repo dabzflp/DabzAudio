@@ -164,6 +164,137 @@ test("sends an individual Creator Access email and returns a manual link if deli
   }
 });
 
+test("sends CSV invitations individually with a shared PDF and records partial results", async () => {
+  const originalConnect = pool.connect;
+  const originalQuery = pool.query;
+  const statusUpdates = [];
+  const insertQueries = [];
+  let campaignId = 50;
+  let inviteId = 500;
+  responses.push(
+    { status: 200, body: { id: "email-campaign-1" } },
+    { status: 503, body: { name: "application_error", message: "provider unavailable" } }
+  );
+  pool.connect = async () => ({
+    async query(sql, params = []) {
+      if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+      if (sql.includes("SELECT LOWER(email) AS email")) return { rows: [] };
+      if (sql.includes("SELECT email_hash")) return { rows: [] };
+      if (sql.includes("INSERT INTO lb_creator_access_campaigns")) {
+        return { rows: [{ id: campaignId++, expires_at: new Date(Date.now() + 60 * 86400000) }] };
+      }
+      if (sql.includes("INSERT INTO lb_creator_access_invites")) {
+        insertQueries.push({ sql, params });
+        const inviteCount = (params.length - 1) / 4;
+        return {
+          rows: Array.from({ length: inviteCount }, (_, index) => ({
+            id: String(inviteId++),
+            email_hash: params[index * 4 + 1]
+          }))
+        };
+      }
+      throw new Error("Unexpected database query: " + sql);
+    },
+    release() {}
+  });
+  pool.query = async (sql, params = []) => {
+    statusUpdates.push({ sql, params });
+    return { rows: [] };
+  };
+
+  try {
+    const requestStart = requests.length;
+    const routes = new Map();
+    registerCreatorAccessRoutes({
+      get: (route, ...handlers) => routes.set("GET " + route, handlers),
+      post: (route, ...handlers) => routes.set("POST " + route, handlers)
+    });
+    const handler = routes.get("POST /api/admin/creator-access/campaigns").at(-1);
+    const response = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.payload = value; return this; }
+    };
+    const pdf = Buffer.from("%PDF-1.7\nCreator campaign pack");
+
+    await handler({
+      body: {
+        name: "December Creators",
+        csv: "email\nfirst@example.com\nsecond@example.com",
+        sendEmails: "true"
+      },
+      file: { originalname: "creator-pack.pdf", buffer: pdf },
+      user: { id: 8 },
+      protocol: "https",
+      get: () => "dabzaudio.test"
+    }, response);
+
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.payload.sendEmails, true);
+    assert.equal(response.payload.sentCount, 1);
+    assert.equal(response.payload.failedCount, 1);
+    assert.deepEqual(response.payload.invites.map(({ emailStatus }) => emailStatus), ["sent", "failed"]);
+    assert.equal(insertQueries.length, 1);
+    assert.match(insertQueries[0].sql, /email_status/);
+
+    const sentMessages = requests.slice(requestStart).map(({ options }) => JSON.parse(options.body));
+    assert.deepEqual(sentMessages.map(({ to }) => to), ["first@example.com", "second@example.com"]);
+    assert.ok(sentMessages.every((message) => message.attachments[0].filename === "creator-pack.pdf"));
+    assert.ok(sentMessages.every((message) => message.attachments[0].content === pdf.toString("base64")));
+    assert.notEqual(sentMessages[0].html, sentMessages[1].html);
+    assert.ok(sentMessages.every((message) => message.tags[0].name === "creator_access_invite_id"));
+    assert.equal(statusUpdates.length, 1);
+    assert.deepEqual(statusUpdates[0].params[1], ["sent", "failed"]);
+    assert.deepEqual(statusUpdates[0].params[2], ["email-campaign-1", null]);
+  } finally {
+    pool.connect = originalConnect;
+    pool.query = originalQuery;
+  }
+});
+
+test("rejects CSV email campaigns above the 100 eligible-recipient cap before creating invites", async () => {
+  const originalConnect = pool.connect;
+  const queries = [];
+  pool.connect = async () => ({
+    async query(sql) {
+      queries.push(sql);
+      if (sql === "BEGIN" || sql === "ROLLBACK") return { rows: [] };
+      if (sql.includes("SELECT LOWER(email) AS email")) return { rows: [] };
+      if (sql.includes("SELECT email_hash")) return { rows: [] };
+      throw new Error("Campaign records should not be created above the send cap.");
+    },
+    release() {}
+  });
+
+  try {
+    const routes = new Map();
+    registerCreatorAccessRoutes({
+      get: (route, ...handlers) => routes.set("GET " + route, handlers),
+      post: (route, ...handlers) => routes.set("POST " + route, handlers)
+    });
+    const handler = routes.get("POST /api/admin/creator-access/campaigns").at(-1);
+    const response = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.payload = value; return this; }
+    };
+    const recipients = Array.from({ length: 101 }, (_, index) => `creator${index}@example.com`);
+    await handler({
+      body: { name: "Large campaign", csv: `email\n${recipients.join("\n")}`, sendEmails: "true" },
+      user: { id: 8 },
+      protocol: "https",
+      get: () => "dabzaudio.test"
+    }, response);
+
+    assert.equal(response.statusCode, 413);
+    assert.equal(response.payload.eligibleCount, 101);
+    assert.ok(queries.includes("ROLLBACK"));
+    assert.equal(queries.some((sql) => sql.includes("INSERT INTO")), false);
+  } finally {
+    pool.connect = originalConnect;
+  }
+});
+
 test("accepts a single verified PDF attachment and rejects other files", async () => {
   const routes = new Map();
   registerCreatorAccessRoutes({
@@ -228,6 +359,41 @@ test("accepts a single verified PDF attachment and rejects other files", async (
   });
   assert.equal(wrongType.response.statusCode, 400);
   assert.match(wrongType.response.payload.error, /Choose a PDF/);
+
+  const campaignUpload = routes.get("POST /api/admin/creator-access/campaigns").at(-2);
+  const campaignBoundary = "creator-access-campaign-test";
+  const campaignBody = [
+    `--${campaignBoundary}\r\nContent-Disposition: form-data; name="name"\r\n\r\nDecember Creators\r\n`,
+    `--${campaignBoundary}\r\nContent-Disposition: form-data; name="csv"\r\n\r\nemail\nartist@example.com\r\n`,
+    `--${campaignBoundary}\r\nContent-Disposition: form-data; name="sendEmails"\r\n\r\ntrue\r\n`,
+    `--${campaignBoundary}\r\nContent-Disposition: form-data; name="pdf"; filename="guide.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.7\nGuide`,
+    `\r\n--${campaignBoundary}--\r\n`
+  ].join("");
+  const campaignRequest = Readable.from([Buffer.from(campaignBody)]);
+  campaignRequest.method = "POST";
+  campaignRequest.headers = {
+    "content-type": `multipart/form-data; boundary=${campaignBoundary}`,
+    "content-length": String(Buffer.byteLength(campaignBody))
+  };
+  const campaignResponse = {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(value) { this.payload = value; return this; }
+  };
+  await new Promise((resolve) => {
+    campaignUpload(campaignRequest, campaignResponse, resolve);
+    const json = campaignResponse.json.bind(campaignResponse);
+    campaignResponse.json = (value) => {
+      json(value);
+      resolve();
+      return campaignResponse;
+    };
+  });
+  assert.equal(campaignResponse.statusCode, 200);
+  assert.equal(campaignRequest.body.name, "December Creators");
+  assert.match(campaignRequest.body.csv, /artist@example\.com/);
+  assert.equal(campaignRequest.body.sendEmails, "true");
+  assert.equal(campaignRequest.file.originalname, "guide.pdf");
 
   const tooLarge = await parseUpload({
     filename: "guide.pdf",

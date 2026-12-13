@@ -117,13 +117,18 @@
   }
 
   async function apiFetch(path, opts = {}) {
+    const requestBase = opts.directApi && window.LB_DIRECT_API_BASE
+      ? window.LB_DIRECT_API_BASE
+      : base();
+    const requestOptions = { ...opts };
+    delete requestOptions.directApi;
     const isFormData = typeof FormData !== "undefined" && opts.body instanceof FormData;
     const headers = Object.assign(isFormData ? {} : { "Content-Type": "application/json" }, opts.headers || {});
     const token = getToken();
     if (token) headers["Authorization"] = "Bearer " + token;
 
-    const res = await fetch(base() + path, {
-      ...opts,
+    const res = await fetch(requestBase + path, {
+      ...requestOptions,
       headers,
       credentials: "include"
     });

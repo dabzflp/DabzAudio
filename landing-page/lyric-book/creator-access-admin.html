@@ -102,7 +102,7 @@
             <div>
               <p class="eyebrow">INVITATION TOOLS</p>
               <h2 id="inviteToolsTitle">Grow your creator community</h2>
-              <p class="panel-description">Send a personal invitation or prepare individual links for a campaign.</p>
+              <p class="panel-description">Send one invitation or email a CSV campaign through Resend.</p>
             </div>
           </div>
           <div class="tool-grid">
@@ -148,16 +148,21 @@
                 <div class="dashboard-field">
                   <label for="recipientCsv">Recipient list</label>
                   <input id="recipientCsv" type="file" accept=".csv,text/csv" required />
-                  <p class="field-help">Use an Email or Email Address column. Existing accounts, duplicates, and invalid addresses are skipped.</p>
+                  <p class="field-help">Use an Email or Email Address column. Up to 100 eligible recipients; existing accounts, duplicates, and invalid addresses are skipped.</p>
+                </div>
+                <div class="dashboard-field">
+                  <label for="campaignPdf">Attach a PDF <span class="field-optional">(optional)</span></label>
+                  <input id="campaignPdf" type="file" accept=".pdf,application/pdf" />
+                  <p class="field-help">The same PDF will be attached to each invitation email. Maximum file size: 5 MB.</p>
                 </div>
                 <button class="button button-secondary button-wide" id="createCampaignBtn" type="submit">
-                  Create links and download CSV <span aria-hidden="true">↓</span>
+                  Send emails and download CSV <span aria-hidden="true">↓</span>
                 </button>
                 <div class="inline-result" id="campaignResult" role="status" aria-live="polite"></div>
               </form>
             </section>
           </div>
-          <p class="campaign-note"><span aria-hidden="true">i</span> Invitation links expire after 60 days. New accounts receive the existing 30-day trial. CSV links are not emailed by DabzAudio; send them through your chosen marketing platform.</p>
+          <p class="campaign-note"><span aria-hidden="true">i</span> CSV campaigns send personalized invitations through Resend to up to 100 eligible recipients. Add one optional PDF to include it with every email. A CSV copy of the links and email status is downloaded for your records.</p>
         </section>
 
         <section class="dashboard-panel activity-panel" id="activity" aria-labelledby="activityTitle">
