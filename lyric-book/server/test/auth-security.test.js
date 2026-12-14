@@ -47,6 +47,7 @@ test("Creator Access admin endpoints authenticate users without requiring paid a
     for (const [path, method] of [
       ["/api/admin/creator-access/status", "GET"],
       ["/api/admin/creator-access/campaigns", "POST"],
+      ["/api/admin/creator-access/campaigns/42/progress", "GET"],
       ["/api/admin/creator-access/invites", "POST"],
       ["/api/admin/creator-access/activity", "GET"]
     ]) {

@@ -129,7 +129,7 @@ npm start              # API + static frontend on http://localhost:4000
 4. Sign in at `http://localhost:4000/lyric-book/login.html`. The **Creator Access**
    link appears in the Lyric Book header for an authorized account. You can also
    open `http://localhost:4000/lyric-book/creator-access-admin.html` directly.
-5. Test the single-email option with an address you control that has **not** already registered. It sends immediately through Resend and optionally accepts one PDF attachment up to 5 MB. CSV campaigns email up to 100 eligible recipients through Resend, optionally attaching the same PDF to each message, and download a CSV copy of links and email status. Send only to people who agreed to receive the invitation. The activity panel records delivery state and signup redemption; Resend delivery/open/click events require the webhook setup described below.
+5. Test the single-email option with an address you control that has **not** already registered. It sends immediately through Resend and optionally accepts one PDF attachment up to 5 MB. CSV campaigns email up to 10,000 eligible recipients through Resend, optionally attaching the same PDF to each message, and download a CSV copy of links and email status. Send only to people who agreed to receive the invitation. The activity panel records delivery state and signup redemption; Resend delivery/open/click events require the webhook setup described below.
 
 Existing accounts are intentionally skipped. Do not import your full campaign list until this local test works.
 
@@ -145,7 +145,7 @@ Existing accounts are intentionally skipped. Do not import your full campaign li
    Then sign in with an authorized account; its Lyric Book header shows the
    **Creator Access** link. Alternatively, open
    `/lyric-book/creator-access-admin.html` directly to send a single invitation
-   through Resend or send a CSV campaign to up to 100 eligible recipients. Both
+   through Resend or send a CSV campaign to up to 10,000 eligible recipients. Both
    options can attach one PDF up to 5 MB; a CSV campaign attaches the same PDF
    to each individual message and downloads a CSV copy of invitation links and
    email statuses.

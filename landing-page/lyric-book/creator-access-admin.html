@@ -148,7 +148,7 @@
                 <div class="dashboard-field">
                   <label for="recipientCsv">Recipient list</label>
                   <input id="recipientCsv" type="file" accept=".csv,text/csv" required />
-                  <p class="field-help">Use an Email or Email Address column. Up to 100 eligible recipients; existing accounts, duplicates, and invalid addresses are skipped.</p>
+                  <p class="field-help">Use an Email or Email Address column. Up to 10,000 eligible recipients; existing accounts, duplicates, and invalid addresses are skipped.</p>
                 </div>
                 <div class="dashboard-field">
                   <label for="campaignPdf">Attach a PDF <span class="field-optional">(optional)</span></label>
@@ -158,11 +158,21 @@
                 <button class="button button-secondary button-wide" id="createCampaignBtn" type="submit">
                   Send emails and download CSV <span aria-hidden="true">↓</span>
                 </button>
+                <div class="campaign-progress" id="campaignProgress" role="status" aria-live="polite" hidden>
+                  <div class="campaign-progress-header">
+                    <span class="campaign-spinner" aria-hidden="true"></span>
+                    <strong id="campaignProgressLabel">Preparing campaign…</strong>
+                  </div>
+                  <div class="funnel-track campaign-progress-track" role="progressbar" aria-label="Campaign email progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="campaignProgressTrack">
+                    <div class="funnel-bar" id="campaignProgressBar" style="width: 0%"></div>
+                  </div>
+                  <p class="campaign-progress-meta" id="campaignProgressMeta">Validating recipients and generating invitation links…</p>
+                </div>
                 <div class="inline-result" id="campaignResult" role="status" aria-live="polite"></div>
               </form>
             </section>
           </div>
-          <p class="campaign-note"><span aria-hidden="true">i</span> CSV campaigns send personalized invitations through Resend to up to 100 eligible recipients. Add one optional PDF to include it with every email. A CSV copy of the links and email status is downloaded for your records.</p>
+          <p class="campaign-note"><span aria-hidden="true">i</span> CSV campaigns send personalized invitations through Resend to up to 10,000 eligible recipients. Add one optional PDF to include it with every email. A CSV copy of the links and email status is downloaded automatically when sending finishes.</p>
         </section>
 
         <section class="dashboard-panel activity-panel" id="activity" aria-labelledby="activityTitle">

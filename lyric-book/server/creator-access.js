@@ -7,14 +7,20 @@ import { emailEnabled, sendCreatorAccessInvite } from "./email.js";
 import { rateLimit, sharedRateLimit } from "./rate-limit.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MAX_CSV_BYTES = 2 * 1024 * 1024;
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
-const MAX_RECIPIENTS = 5000;
-const MAX_CAMPAIGN_EMAIL_RECIPIENTS = 100;
+const MAX_RECIPIENTS = 15000;
+const MAX_CAMPAIGN_EMAIL_RECIPIENTS = 10000;
+const DB_BATCH_SIZE = 1000;
+const PROGRESS_FLUSH_SIZE = 50;
+const CAMPAIGN_JOB_RETENTION_MS = 30 * 60 * 1000;
+const MAX_FINISHED_CAMPAIGN_JOBS = 10;
 const CAMPAIGN_EMAIL_CONCURRENCY = 5;
 const RESEND_EMAIL_INTERVAL_MS = 125;
+const MAX_RATE_LIMIT_RETRIES = 3;
 const REDEMPTION_DAYS = 60;
 const MAX_ACTIVITY_ROWS = 500;
+const campaignJobs = new Map();
 const RESEND_EMAIL_EVENTS = new Set([
   "email.sent",
   "email.delivered",
@@ -45,9 +51,9 @@ const creatorAccessCampaignPdfParser = multer({
   limits: {
     files: 1,
     fileSize: MAX_PDF_BYTES,
-    fields: 3,
+    fields: 5,
     fieldSize: MAX_CSV_BYTES,
-    parts: 4
+    parts: 6
   },
   fileFilter: creatorAccessPdfFileFilter
 });
@@ -87,7 +93,7 @@ const uploadCreatorAccessPdf = createCreatorAccessPdfUpload(
 );
 const uploadCreatorAccessCampaignPdf = createCreatorAccessPdfUpload(
   creatorAccessCampaignPdfParser,
-  "The recipient CSV must be 2 MB or smaller."
+  "The recipient CSV must be 5 MB or smaller."
 );
 
 function creatorAccessPdfAttachment(file) {
@@ -105,37 +111,103 @@ function creatorAccessPdfAttachment(file) {
   };
 }
 
-async function sendCreatorAccessCampaignEmails(invites, attachment) {
+function isRateLimitError(error) {
+  return error?.statusCode === 429 || error?.code === "rate_limit_exceeded";
+}
+
+function pruneCampaignJobs() {
+  const now = Date.now();
+  const finished = [];
+  for (const [id, job] of campaignJobs.entries()) {
+    if (job.status === "sending") continue;
+    if (now - (job.finishedAt || 0) > CAMPAIGN_JOB_RETENTION_MS) {
+      campaignJobs.delete(id);
+    } else {
+      finished.push(job);
+    }
+  }
+  if (finished.length > MAX_FINISHED_CAMPAIGN_JOBS) {
+    finished.sort((a, b) => (a.finishedAt || 0) - (b.finishedAt || 0));
+    for (const stale of finished.slice(0, finished.length - MAX_FINISHED_CAMPAIGN_JOBS)) {
+      campaignJobs.delete(stale.campaignId);
+    }
+  }
+}
+
+async function persistCampaignDeliveryResults(invites, deliveryResults) {
+  for (let start = 0; start < invites.length; start += DB_BATCH_SIZE) {
+    const inviteSlice = invites.slice(start, start + DB_BATCH_SIZE);
+    const resultSlice = deliveryResults.slice(start, start + DB_BATCH_SIZE);
+    await pool.query(
+      `UPDATE lb_creator_access_invites AS invite
+          SET email_status = CASE
+                WHEN delivery.email_status = 'failed' AND invite.email_status = 'sent' THEN invite.email_status
+                ELSE delivery.email_status
+              END,
+              email_sent_at = CASE
+                WHEN delivery.email_status = 'sent' THEN COALESCE(invite.email_sent_at, NOW())
+                ELSE invite.email_sent_at
+              END,
+              resend_email_id = COALESCE(delivery.resend_email_id, invite.resend_email_id)
+         FROM unnest($1::bigint[], $2::text[], $3::text[])
+              AS delivery(invite_id, email_status, resend_email_id)
+        WHERE invite.id = delivery.invite_id`,
+      [
+        inviteSlice.map(({ id }) => id),
+        resultSlice.map((delivery) => delivery.sent ? "sent" : "failed"),
+        resultSlice.map((delivery) => delivery.messageId || null)
+      ]
+    );
+  }
+}
+
+async function sendCreatorAccessCampaignEmails(invites, attachment, { onResult } = {}) {
   const results = new Array(invites.length);
   let nextIndex = 0;
   let nextSendAt = 0;
+
+  async function waitTurn(extraDelayMs = 0) {
+    const now = Date.now();
+    const scheduledAt = Math.max(now + extraDelayMs, nextSendAt + extraDelayMs);
+    nextSendAt = scheduledAt + RESEND_EMAIL_INTERVAL_MS;
+    if (scheduledAt > now) {
+      await new Promise((resolve) => setTimeout(resolve, scheduledAt - now));
+    }
+  }
 
   async function sendWorker() {
     while (true) {
       const index = nextIndex++;
       if (index >= invites.length) return;
 
-      const now = Date.now();
-      const scheduledAt = Math.max(now, nextSendAt);
-      nextSendAt = scheduledAt + RESEND_EMAIL_INTERVAL_MS;
-      if (scheduledAt > now) {
-        await new Promise((resolve) => setTimeout(resolve, scheduledAt - now));
+      const invite = invites[index];
+      let outcome = null;
+
+      for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt++) {
+        await waitTurn(attempt === 0 ? 0 : Math.min(4000, 600 * (2 ** (attempt - 1))));
+        try {
+          const delivery = await sendCreatorAccessInvite(invite.email, {
+            inviteUrl: invite.url,
+            expiresAt: invite.expiresAt,
+            inviteId: invite.id,
+            attachment
+          });
+          if (!delivery.sent) throw new Error("Resend did not accept the invitation email.");
+          outcome = { sent: true, messageId: delivery.messageId || null };
+          break;
+        } catch (error) {
+          if (isRateLimitError(error) && attempt < MAX_RATE_LIMIT_RETRIES) {
+            nextSendAt = Math.max(nextSendAt, Date.now() + 1000);
+            continue;
+          }
+          console.error("Creator Access campaign email failed:", error.message);
+          outcome = { sent: false, messageId: null };
+          break;
+        }
       }
 
-      const invite = invites[index];
-      try {
-        const delivery = await sendCreatorAccessInvite(invite.email, {
-          inviteUrl: invite.url,
-          expiresAt: invite.expiresAt,
-          inviteId: invite.id,
-          attachment
-        });
-        if (!delivery.sent) throw new Error("Resend did not accept the invitation email.");
-        results[index] = { sent: true, messageId: delivery.messageId || null };
-      } catch (error) {
-        console.error("Creator Access campaign email failed:", error.message);
-        results[index] = { sent: false, messageId: null };
-      }
+      results[index] = outcome;
+      if (onResult) await onResult(index, outcome);
     }
   }
 
@@ -146,6 +218,55 @@ async function sendCreatorAccessCampaignEmails(invites, attachment) {
     )
   );
   return results;
+}
+
+async function runCampaignEmailJob(job, attachment) {
+  let pendingBatchInvites = [];
+  let pendingBatchResults = [];
+  let flushChain = Promise.resolve();
+
+  function enqueueFlush(force = false) {
+    if (!force && pendingBatchInvites.length < PROGRESS_FLUSH_SIZE) return;
+    if (!pendingBatchInvites.length) return;
+    const invitesToFlush = pendingBatchInvites;
+    const resultsToFlush = pendingBatchResults;
+    pendingBatchInvites = [];
+    pendingBatchResults = [];
+    flushChain = flushChain
+      .then(() => persistCampaignDeliveryResults(invitesToFlush, resultsToFlush))
+      .catch((error) => {
+        console.error("Creator Access campaign batch status update failed:", error.message);
+        job.persistenceError = true;
+      });
+  }
+
+  try {
+    await sendCreatorAccessCampaignEmails(job.invites, attachment, {
+      onResult(index, outcome) {
+        const invite = job.invites[index];
+        invite.emailStatus = outcome.sent ? "sent" : "failed";
+        job.processedCount++;
+        if (outcome.sent) {
+          job.sentCount++;
+        } else {
+          job.failedCount++;
+        }
+        pendingBatchInvites.push(invite);
+        pendingBatchResults.push(outcome);
+        enqueueFlush(false);
+      }
+    });
+    enqueueFlush(true);
+    await flushChain;
+    job.status = "completed";
+  } catch (error) {
+    console.error("Creator Access background campaign failed:", error.message);
+    job.status = "failed";
+    job.error = "Campaign sending stopped unexpectedly. Check activity before retrying.";
+  } finally {
+    job.finishedAt = Date.now();
+    pruneCampaignJobs();
+  }
 }
 
 function createHttpError(status, message) {
@@ -240,7 +361,7 @@ export function parseCreatorAccessCsv(text) {
     throw createHttpError(400, "Choose a CSV containing email addresses.");
   }
   if (Buffer.byteLength(text, "utf8") > MAX_CSV_BYTES) {
-    throw createHttpError(413, "The recipient CSV must be 2 MB or smaller.");
+    throw createHttpError(413, "The recipient CSV must be 5 MB or smaller.");
   }
 
   const rows = parseCsvRows(text.replace(/^\uFEFF/, ""));
@@ -821,28 +942,38 @@ export function registerCreatorAccessRoutes(app) {
             expiresAt: campaign.expires_at
           };
         });
-        const parameters = [];
         const statusColumn = sendEmails ? ", email_status" : "";
         const statusValue = sendEmails ? ", 'pending'" : "";
-        const values = invites.map((invite, index) => {
-          const offset = index * 4;
-          parameters.push(campaign.id, invite.emailHash, invite.tokenHash, invite.encryptedEmail);
-          return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${invites.length * 4 + 1}, $${offset + 4}${statusValue})`;
-        });
-        parameters.push(campaign.expires_at);
-        const insertResult = await client.query(
-          `INSERT INTO lb_creator_access_invites
-             (campaign_id, email_hash, token_hash, expires_at, recipient_email_encrypted${statusColumn})
-           VALUES ${values.join(", ")}
-           RETURNING id, email_hash`,
-          parameters
-        );
-        if (sendEmails) {
-          if (insertResult.rows.length !== invites.length) {
-            throw new Error("Could not map every invitation to its database record.");
+        const inviteIds = new Map();
+        for (let start = 0; start < invites.length; start += DB_BATCH_SIZE) {
+          const inviteSlice = invites.slice(start, start + DB_BATCH_SIZE);
+          const parameters = [];
+          const values = inviteSlice.map((invite, index) => {
+            const offset = index * 4;
+            parameters.push(campaign.id, invite.emailHash, invite.tokenHash, invite.encryptedEmail);
+            return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${inviteSlice.length * 4 + 1}, $${offset + 4}${statusValue})`;
+          });
+          parameters.push(campaign.expires_at);
+          const insertResult = await client.query(
+            `INSERT INTO lb_creator_access_invites
+               (campaign_id, email_hash, token_hash, expires_at, recipient_email_encrypted${statusColumn})
+             VALUES ${values.join(", ")}
+             RETURNING id, email_hash`,
+            parameters
+          );
+          if (sendEmails) {
+            if (insertResult.rows.length !== inviteSlice.length) {
+              throw new Error("Could not map every invitation to its database record.");
+            }
+            for (const row of insertResult.rows) inviteIds.set(row.email_hash, row.id);
           }
-          const inviteIds = new Map(insertResult.rows.map((row) => [row.email_hash, row.id]));
-          for (const invite of invites) invite.id = inviteIds.get(invite.emailHash);
+        }
+        if (sendEmails) {
+          for (const invite of invites) {
+            const inviteId = inviteIds.get(invite.emailHash);
+            if (!inviteId) throw new Error("Could not map every invitation to its database record.");
+            invite.id = inviteId;
+          }
         }
 
         await client.query("COMMIT");
@@ -881,10 +1012,50 @@ export function registerCreatorAccessRoutes(app) {
       };
       if (!sendEmails) return res.status(201).json(responsePayload);
 
-      const deliveryResults = await sendCreatorAccessCampaignEmails(
-        invites,
-        creatorAccessPdfAttachment(req.file)
-      );
+      const attachment = creatorAccessPdfAttachment(req.file);
+      const runAsync = req.body?.async === "true" || req.body?.async === true;
+      if (runAsync) {
+        const job = {
+          campaignId: campaign.id,
+          name: campaignName,
+          expiresAt: campaign.expires_at,
+          status: "sending",
+          totalCount: invites.length,
+          processedCount: 0,
+          sentCount: 0,
+          failedCount: 0,
+          issuedCount: invites.length,
+          skippedExistingCount,
+          skippedAlreadyInvitedCount,
+          invalidCount: parsed.invalidCount,
+          duplicateCount: parsed.duplicateCount,
+          invites: invites.map((invite) => ({ ...invite, emailStatus: "pending" }))
+        };
+        campaignJobs.set(String(campaign.id), job);
+        pruneCampaignJobs();
+        queueMicrotask(() => {
+          runCampaignEmailJob(job, attachment);
+        });
+        return res.status(202).json({
+          accepted: true,
+          status: "sending",
+          campaignId: job.campaignId,
+          name: job.name,
+          expiresAt: job.expiresAt,
+          totalCount: job.totalCount,
+          processedCount: 0,
+          sentCount: 0,
+          failedCount: 0,
+          issuedCount: job.issuedCount,
+          skippedExistingCount: job.skippedExistingCount,
+          skippedAlreadyInvitedCount: job.skippedAlreadyInvitedCount,
+          invalidCount: job.invalidCount,
+          duplicateCount: job.duplicateCount,
+          sendEmails: true
+        });
+      }
+
+      const deliveryResults = await sendCreatorAccessCampaignEmails(invites, attachment);
       responsePayload.sentCount = deliveryResults.filter((delivery) => delivery.sent).length;
       responsePayload.failedCount = deliveryResults.length - responsePayload.sentCount;
       responsePayload.invites = invites.map((invite, index) => ({
@@ -894,26 +1065,7 @@ export function registerCreatorAccessRoutes(app) {
       }));
 
       try {
-        await pool.query(
-          `UPDATE lb_creator_access_invites AS invite
-              SET email_status = CASE
-                    WHEN delivery.email_status = 'failed' AND invite.email_status = 'sent' THEN invite.email_status
-                    ELSE delivery.email_status
-                  END,
-                  email_sent_at = CASE
-                    WHEN delivery.email_status = 'sent' THEN COALESCE(invite.email_sent_at, NOW())
-                    ELSE invite.email_sent_at
-                  END,
-                  resend_email_id = COALESCE(delivery.resend_email_id, invite.resend_email_id)
-             FROM unnest($1::bigint[], $2::text[], $3::text[])
-                  AS delivery(invite_id, email_status, resend_email_id)
-            WHERE invite.id = delivery.invite_id`,
-          [
-            invites.map(({ id }) => id),
-            deliveryResults.map((delivery) => delivery.sent ? "sent" : "failed"),
-            deliveryResults.map((delivery) => delivery.messageId)
-          ]
-        );
+        await persistCampaignDeliveryResults(invites, deliveryResults);
       } catch (error) {
         console.error("Creator Access campaign email status update failed:", error.message);
         return res.status(502).json({
@@ -923,6 +1075,89 @@ export function registerCreatorAccessRoutes(app) {
         });
       }
       return res.status(201).json(responsePayload);
+    }
+  );
+
+  app.get(
+    "/api/admin/creator-access/campaigns/:id/progress",
+    requireAuth,
+    requireCreatorAccessAdmin,
+    async (req, res) => {
+      const campaignId = String(req.params.id || "");
+      if (!/^[1-9]\d*$/.test(campaignId)) {
+        return res.status(400).json({ error: "Invalid campaign ID." });
+      }
+      const job = campaignJobs.get(campaignId);
+      if (job) {
+        const finished = job.status !== "sending";
+        return res.json({
+          campaignId: job.campaignId,
+          name: job.name,
+          expiresAt: job.expiresAt,
+          status: job.status,
+          totalCount: job.totalCount,
+          processedCount: job.processedCount,
+          sentCount: job.sentCount,
+          failedCount: job.failedCount,
+          issuedCount: job.issuedCount,
+          skippedExistingCount: job.skippedExistingCount,
+          skippedAlreadyInvitedCount: job.skippedAlreadyInvitedCount,
+          invalidCount: job.invalidCount,
+          duplicateCount: job.duplicateCount,
+          sendEmails: true,
+          invitesAvailable: true,
+          error: job.error || null,
+          ...(finished
+            ? {
+                invites: job.invites.map(({ email, url, emailStatus }) => ({
+                  email,
+                  url,
+                  emailStatus
+                }))
+              }
+            : {})
+        });
+      }
+
+      try {
+        const { rows } = await pool.query(
+          `SELECT c.id, c.name, c.expires_at,
+                  COUNT(i.id)::int AS total_count,
+                  COUNT(i.id) FILTER (WHERE i.email_status = 'sent')::int AS sent_count,
+                  COUNT(i.id) FILTER (WHERE i.email_status = 'failed')::int AS failed_count,
+                  COUNT(i.id) FILTER (WHERE i.email_status = 'pending')::int AS pending_count
+             FROM lb_creator_access_campaigns c
+             LEFT JOIN lb_creator_access_invites i ON i.campaign_id = c.id
+            WHERE c.id = $1
+            GROUP BY c.id`,
+          [campaignId]
+        );
+        if (!rows.length) {
+          return res.status(404).json({ error: "Campaign not found." });
+        }
+        const row = rows[0];
+        const totalCount = Number(row.total_count || 0);
+        const sentCount = Number(row.sent_count || 0);
+        const failedCount = Number(row.failed_count || 0);
+        const pendingCount = Number(row.pending_count || 0);
+        return res.json({
+          campaignId: row.id,
+          name: row.name,
+          expiresAt: row.expires_at,
+          status: pendingCount > 0 ? "interrupted" : "completed",
+          totalCount,
+          processedCount: sentCount + failedCount,
+          sentCount,
+          failedCount,
+          pendingCount,
+          issuedCount: totalCount,
+          sendEmails: true,
+          invitesAvailable: false
+        });
+      } catch (error) {
+        console.error("Creator Access campaign progress lookup failed:", error.message);
+        return res.status(500).json({ error: "Could not load campaign progress." });
+      }
     }
   );
 

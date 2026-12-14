@@ -91,7 +91,10 @@ export async function sendCreatorAccessInvite(to, { inviteUrl, expiresAt, invite
     tags: [{ name: "creator_access_invite_id", value: String(inviteId) }]
   });
   if (result.error) {
-    throw new Error(result.error.message || "Resend could not deliver the Creator Access invitation.");
+    const error = new Error(result.error.message || "Resend could not deliver the Creator Access invitation.");
+    error.code = result.error.name;
+    error.statusCode = result.error.statusCode;
+    throw error;
   }
   return { sent: true, messageId: result.data?.id };
 }

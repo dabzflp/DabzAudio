@@ -5,6 +5,11 @@
   const campaignResult = document.getElementById("campaignResult");
   const createCampaignButton = document.getElementById("createCampaignBtn");
   const campaignPdf = document.getElementById("campaignPdf");
+  const campaignProgress = document.getElementById("campaignProgress");
+  const campaignProgressLabel = document.getElementById("campaignProgressLabel");
+  const campaignProgressTrack = document.getElementById("campaignProgressTrack");
+  const campaignProgressBar = document.getElementById("campaignProgressBar");
+  const campaignProgressMeta = document.getElementById("campaignProgressMeta");
   const singleInviteForm = document.getElementById("singleInviteForm");
   const singleInviteEmail = document.getElementById("singleInviteEmail");
   const singleInvitePdf = document.getElementById("singleInvitePdf");
@@ -55,13 +60,20 @@
     { key: "suppressed", label: "Suppressed", tone: "warn" },
     { key: "expired", label: "Expired links", tone: "warn" }
   ];
+  const ACTIVE_CAMPAIGN_STORAGE_KEY = "lb_creator_access_active_campaign";
+  const CAMPAIGN_POLL_INTERVAL_MS = 1500;
   let latestActivity = null;
+  let activeCampaignPollTimer = null;
 
   window.LB.apiFetch("/api/admin/creator-access/status")
     .then(() => {
       setAdminStatus("is-ok", "Administrator access confirmed");
       dashboardContent.hidden = false;
       loadActivity();
+      const pendingCampaignId = getSavedActiveCampaignId();
+      if (pendingCampaignId) {
+        resumeCampaignPolling(pendingCampaignId);
+      }
     })
     .catch((error) => {
       if (error.status === 401) {
@@ -94,8 +106,7 @@
       return;
     }
 
-    sendSingleInviteButton.disabled = true;
-    sendSingleInviteButton.textContent = "Sending invitation…";
+    setButtonLoading(sendSingleInviteButton, true, "Sending invitation…");
     try {
       const formData = new FormData();
       formData.append("email", email);
@@ -126,8 +137,7 @@
       }
       loadActivity();
     } finally {
-      sendSingleInviteButton.disabled = false;
-      sendSingleInviteButton.textContent = "Send invitation →";
+      setButtonLoading(sendSingleInviteButton, false, "Send invitation →");
     }
   });
 
@@ -151,29 +161,36 @@
       return;
     }
 
-    createCampaignButton.disabled = true;
-    createCampaignButton.textContent = "Sending campaign via Resend…";
+    stopCampaignPolling();
+    setButtonLoading(createCampaignButton, true, "Preparing CSV campaign…");
+    showCampaignProgress({
+      label: "Preparing CSV campaign…",
+      percent: 0,
+      meta: "Uploading CSV, filtering existing accounts, and creating invitation links…"
+    });
+
     try {
       const formData = new FormData();
       formData.append("name", document.getElementById("campaignName").value);
       formData.append("csv", await file.text());
       formData.append("sendEmails", "true");
+      formData.append("async", "true");
       if (pdf) formData.append("pdf", pdf);
       const campaign = await window.LB.apiFetch("/api/admin/creator-access/campaigns", {
         method: "POST",
         body: formData,
         directApi: true
       });
-      downloadCampaignCsv(campaign);
-      showResult(
-        campaignResult,
-        "ok",
-        `Sent ${campaign.sentCount} invitation emails via Resend; ${campaign.failedCount} failed. Created ${campaign.issuedCount} invitation links. Skipped ${campaign.skippedExistingCount} existing accounts, ${campaign.skippedAlreadyInvitedCount} already invited, ${campaign.duplicateCount} duplicates, and ${campaign.invalidCount} invalid addresses. The CSV with links and email status has been downloaded.`
-      );
-      campaignForm.reset();
-      document.getElementById("campaignName").value = campaign.name;
-      loadActivity();
+      if (campaign.accepted && campaign.campaignId) {
+        saveActiveCampaignId(campaign.campaignId);
+        updateCampaignProgressUi(campaign);
+        scheduleCampaignPoll(campaign.campaignId);
+        return;
+      }
+      finishCampaignSuccess(campaign);
     } catch (error) {
+      hideCampaignProgress();
+      setButtonLoading(createCampaignButton, false, "Send emails and download CSV ↓");
       const details = error.data || {};
       if (details.campaignCreated && Array.isArray(details.invites)) {
         downloadCampaignCsv(details);
@@ -188,9 +205,6 @@
           : ""
       ].filter(Boolean).join(" ");
       showResult(campaignResult, "err", message);
-    } finally {
-      createCampaignButton.disabled = false;
-      createCampaignButton.textContent = "Send emails and download CSV ↓";
     }
   });
 
@@ -432,6 +446,156 @@
     for (const link of dashboardNavLinks) {
       link.classList.toggle("active", link.hash === activeHash);
     }
+  }
+
+  function setButtonLoading(button, isLoading, text) {
+    button.disabled = isLoading;
+    button.replaceChildren();
+    if (isLoading) {
+      const spinner = document.createElement("span");
+      spinner.className = "button-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      button.append(spinner);
+    }
+    button.append(document.createTextNode(text));
+  }
+
+  function showCampaignProgress({ label, percent, meta }) {
+    const safePercent = Math.max(0, Math.min(100, Math.round(percent || 0)));
+    campaignProgress.hidden = false;
+    campaignProgressLabel.textContent = label;
+    campaignProgressTrack.setAttribute("aria-valuenow", String(safePercent));
+    campaignProgressBar.style.width = `${safePercent}%`;
+    campaignProgressMeta.textContent = meta;
+  }
+
+  function hideCampaignProgress() {
+    campaignProgress.hidden = true;
+  }
+
+  function saveActiveCampaignId(campaignId) {
+    try {
+      sessionStorage.setItem(ACTIVE_CAMPAIGN_STORAGE_KEY, String(campaignId));
+    } catch {}
+  }
+
+  function getSavedActiveCampaignId() {
+    try {
+      return sessionStorage.getItem(ACTIVE_CAMPAIGN_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function clearSavedActiveCampaignId() {
+    try {
+      sessionStorage.removeItem(ACTIVE_CAMPAIGN_STORAGE_KEY);
+    } catch {}
+  }
+
+  function stopCampaignPolling() {
+    if (activeCampaignPollTimer) {
+      clearTimeout(activeCampaignPollTimer);
+      activeCampaignPollTimer = null;
+    }
+  }
+
+  function updateCampaignProgressUi(progress) {
+    const total = Number(progress.totalCount || progress.issuedCount || 0);
+    const processed = Number(progress.processedCount || 0);
+    const sent = Number(progress.sentCount || 0);
+    const failed = Number(progress.failedCount || 0);
+    const remaining = Math.max(0, total - processed);
+    const percent = total ? Math.round((processed / total) * 100) : 0;
+    setButtonLoading(
+      createCampaignButton,
+      true,
+      `Sending ${formatCount(processed)} / ${formatCount(total)}…`
+    );
+    showCampaignProgress({
+      label: `Sending ${formatCount(processed)} of ${formatCount(total)} emails (${percent}%)`,
+      percent,
+      meta: `${formatCount(sent)} sent · ${formatCount(failed)} failed · ${formatCount(remaining)} remaining. Keep this tab open or check back — your CSV downloads automatically when finished.`
+    });
+  }
+
+  function resumeCampaignPolling(campaignId) {
+    clearResult(campaignResult);
+    setButtonLoading(createCampaignButton, true, "Resuming campaign status…");
+    showCampaignProgress({
+      label: "Checking ongoing campaign…",
+      percent: 0,
+      meta: "Reconnecting to your active Resend campaign…"
+    });
+    pollCampaignProgress(campaignId, 0);
+  }
+
+  function scheduleCampaignPoll(campaignId, consecutiveErrors = 0) {
+    stopCampaignPolling();
+    activeCampaignPollTimer = setTimeout(() => {
+      pollCampaignProgress(campaignId, consecutiveErrors);
+    }, CAMPAIGN_POLL_INTERVAL_MS);
+  }
+
+  async function pollCampaignProgress(campaignId, consecutiveErrors) {
+    try {
+      const progress = await window.LB.apiFetch(
+        `/api/admin/creator-access/campaigns/${encodeURIComponent(campaignId)}/progress`,
+        { directApi: true }
+      );
+      if (progress.status === "sending") {
+        updateCampaignProgressUi(progress);
+        scheduleCampaignPoll(campaignId, 0);
+        return;
+      }
+      clearSavedActiveCampaignId();
+      if (progress.status === "failed") {
+        hideCampaignProgress();
+        setButtonLoading(createCampaignButton, false, "Send emails and download CSV ↓");
+        if (Array.isArray(progress.invites)) downloadCampaignCsv(progress);
+        showResult(campaignResult, "err", progress.error || "Campaign sending stopped unexpectedly.");
+        loadActivity();
+        return;
+      }
+      finishCampaignSuccess(progress);
+    } catch (error) {
+      if (error.status === 404 || consecutiveErrors >= 5) {
+        clearSavedActiveCampaignId();
+        hideCampaignProgress();
+        setButtonLoading(createCampaignButton, false, "Send emails and download CSV ↓");
+        showResult(
+          campaignResult,
+          "err",
+          error.message || "Lost connection while checking campaign progress. Check the activity table below."
+        );
+        loadActivity();
+        return;
+      }
+      scheduleCampaignPoll(campaignId, consecutiveErrors + 1);
+    }
+  }
+
+  function finishCampaignSuccess(campaign) {
+    clearSavedActiveCampaignId();
+    hideCampaignProgress();
+    setButtonLoading(createCampaignButton, false, "Send emails and download CSV ↓");
+    const hasLinks = Array.isArray(campaign.invites);
+    if (hasLinks) downloadCampaignCsv(campaign);
+
+    const skippedParts = campaign.skippedExistingCount != null
+      ? ` Skipped ${formatCount(campaign.skippedExistingCount)} existing accounts, ${formatCount(campaign.skippedAlreadyInvitedCount)} already invited, ${formatCount(campaign.duplicateCount)} duplicates, and ${formatCount(campaign.invalidCount)} invalid addresses.`
+      : "";
+    const statusText = campaign.status === "interrupted"
+      ? `Campaign was interrupted before finishing (${formatCount(campaign.sentCount)} sent, ${formatCount(campaign.failedCount)} failed, ${formatCount(campaign.pendingCount)} pending).`
+      : `Sent ${formatCount(campaign.sentCount)} invitation emails via Resend; ${formatCount(campaign.failedCount)} failed. Created ${formatCount(campaign.issuedCount)} invitation links.${skippedParts}`;
+    const csvNote = hasLinks
+      ? " The CSV with links and email status has been downloaded."
+      : " Delivery statuses are saved in the activity table below.";
+
+    showResult(campaignResult, campaign.status === "interrupted" ? "err" : "ok", statusText + csvNote);
+    campaignForm.reset();
+    document.getElementById("campaignName").value = campaign.name || "DabzAudio Creator Access";
+    loadActivity();
   }
 
   function showResult(element, state, message) {

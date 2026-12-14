@@ -77,7 +77,10 @@ export async function requireAuth(req, res, next) {
   }
 
   const path = req.path;
-  const accessExempt = ACCESS_EXEMPT_PATHS.has(path) || (path === "/api/me" && req.method === "DELETE");
+  const accessExempt =
+    ACCESS_EXEMPT_PATHS.has(path) ||
+    path.startsWith("/api/admin/creator-access/") ||
+    (path === "/api/me" && req.method === "DELETE");
   const billingRoute = path === "/api/subscription" || path.startsWith("/api/subscription/");
 
   try {

@@ -252,7 +252,7 @@ test("sends CSV invitations individually with a shared PDF and records partial r
   }
 });
 
-test("rejects CSV email campaigns above the 100 eligible-recipient cap before creating invites", async () => {
+test("rejects CSV email campaigns above the 10,000 eligible-recipient cap before creating invites", async () => {
   const originalConnect = pool.connect;
   const queries = [];
   pool.connect = async () => ({
@@ -278,7 +278,7 @@ test("rejects CSV email campaigns above the 100 eligible-recipient cap before cr
       status(code) { this.statusCode = code; return this; },
       json(value) { this.payload = value; return this; }
     };
-    const recipients = Array.from({ length: 101 }, (_, index) => `creator${index}@example.com`);
+    const recipients = Array.from({ length: 10001 }, (_, index) => `creator${index}@example.com`);
     await handler({
       body: { name: "Large campaign", csv: `email\n${recipients.join("\n")}`, sendEmails: "true" },
       user: { id: 8 },
@@ -287,11 +287,130 @@ test("rejects CSV email campaigns above the 100 eligible-recipient cap before cr
     }, response);
 
     assert.equal(response.statusCode, 413);
-    assert.equal(response.payload.eligibleCount, 101);
+    assert.equal(response.payload.eligibleCount, 10001);
     assert.ok(queries.includes("ROLLBACK"));
     assert.equal(queries.some((sql) => sql.includes("INSERT INTO")), false);
   } finally {
     pool.connect = originalConnect;
+  }
+});
+
+test("processes async bulk campaigns in the background, retries 429 rate limits, and reports progress", async () => {
+  const originalConnect = pool.connect;
+  const originalQuery = pool.query;
+  const statusUpdates = [];
+  let campaignId = 88;
+  let inviteId = 880;
+  responses.push(
+    { status: 429, body: { name: "rate_limit_exceeded", message: "Too many requests" } },
+    { status: 200, body: { id: "email-async-1" } },
+    { status: 200, body: { id: "email-async-2" } }
+  );
+  pool.connect = async () => ({
+    async query(sql, params = []) {
+      if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+      if (sql.includes("SELECT LOWER(email) AS email")) return { rows: [] };
+      if (sql.includes("SELECT email_hash")) return { rows: [] };
+      if (sql.includes("INSERT INTO lb_creator_access_campaigns")) {
+        return { rows: [{ id: campaignId++, expires_at: new Date(Date.now() + 60 * 86400000) }] };
+      }
+      if (sql.includes("INSERT INTO lb_creator_access_invites")) {
+        const inviteCount = (params.length - 1) / 4;
+        return {
+          rows: Array.from({ length: inviteCount }, (_, index) => ({
+            id: String(inviteId++),
+            email_hash: params[index * 4 + 1]
+          }))
+        };
+      }
+      throw new Error("Unexpected database query: " + sql);
+    },
+    release() {}
+  });
+  pool.query = async (sql, params = []) => {
+    statusUpdates.push({ sql, params });
+    if (sql.includes("FROM lb_creator_access_campaigns c")) {
+      return {
+        rows: [{
+          id: "999",
+          name: "Restarted campaign",
+          expires_at: new Date(Date.now() + 60 * 86400000),
+          total_count: 5,
+          sent_count: 3,
+          failed_count: 2,
+          pending_count: 0
+        }]
+      };
+    }
+    return { rows: [] };
+  };
+
+  try {
+    const routes = new Map();
+    registerCreatorAccessRoutes({
+      get: (route, ...handlers) => routes.set("GET " + route, handlers),
+      post: (route, ...handlers) => routes.set("POST " + route, handlers)
+    });
+    const postHandler = routes.get("POST /api/admin/creator-access/campaigns").at(-1);
+    const progressHandler = routes.get("GET /api/admin/creator-access/campaigns/:id/progress").at(-1);
+    const startResponse = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.payload = value; return this; }
+    };
+
+    await postHandler({
+      body: {
+        name: "Large Async Batch",
+        csv: "email\none@example.com\ntwo@example.com",
+        sendEmails: "true",
+        async: "true"
+      },
+      user: { id: 8 },
+      protocol: "https",
+      get: () => "dabzaudio.test"
+    }, startResponse);
+
+    assert.equal(startResponse.statusCode, 202);
+    assert.equal(startResponse.payload.accepted, true);
+    assert.equal(startResponse.payload.status, "sending");
+    assert.equal(startResponse.payload.totalCount, 2);
+
+    let progressPayload = null;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const progressResponse = {
+        statusCode: 200,
+        status(code) { this.statusCode = code; return this; },
+        json(value) { this.payload = value; return this; }
+      };
+      await progressHandler({ params: { id: String(startResponse.payload.campaignId) } }, progressResponse);
+      assert.equal(progressResponse.statusCode, 200);
+      progressPayload = progressResponse.payload;
+      if (progressPayload.status === "completed") break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    assert.equal(progressPayload.status, "completed");
+    assert.equal(progressPayload.sentCount, 2);
+    assert.equal(progressPayload.failedCount, 0);
+    assert.equal(progressPayload.invites.length, 2);
+    assert.ok(progressPayload.invites.every((invite) => invite.emailStatus === "sent" && /#creatorAccess=/.test(invite.url)));
+    assert.equal(statusUpdates.filter(({ sql }) => sql.includes("UPDATE lb_creator_access_invites")).length, 1);
+
+    const dbFallbackResponse = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.payload = value; return this; }
+    };
+    await progressHandler({ params: { id: "999" } }, dbFallbackResponse);
+    assert.equal(dbFallbackResponse.statusCode, 200);
+    assert.equal(dbFallbackResponse.payload.status, "completed");
+    assert.equal(dbFallbackResponse.payload.invitesAvailable, false);
+    assert.equal(dbFallbackResponse.payload.sentCount, 3);
+    assert.equal(dbFallbackResponse.payload.failedCount, 2);
+  } finally {
+    pool.connect = originalConnect;
+    pool.query = originalQuery;
   }
 });
 
