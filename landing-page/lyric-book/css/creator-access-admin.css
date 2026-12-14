@@ -790,13 +790,18 @@
 }
 
 .table-scroll {
-  overflow-x: auto;
+  max-height: clamp(340px, 60vh, 560px);
+  overflow: auto;
+  border-top: 1px solid var(--lb-border);
+  border-bottom: 1px solid var(--lb-border);
+  scrollbar-gutter: stable;
 }
 
 .activity-table {
   width: 100%;
   min-width: 850px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   text-align: left;
   font-size: 11px;
 }
@@ -808,8 +813,15 @@
   vertical-align: middle;
 }
 
+.activity-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .activity-table th {
-  background: color-mix(in srgb, var(--lb-surface-raised) 72%, transparent);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--lb-surface-raised);
   color: var(--lb-muted);
   font-size: 9px;
   font-weight: 750;
