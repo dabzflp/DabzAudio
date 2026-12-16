@@ -12,12 +12,12 @@ const { parseCreatorAccessCsv, redeemCreatorAccessInvite, registerCreatorAccessR
 
 test("parses recipient CSVs, normalizes addresses, and reports invalid and duplicate rows", () => {
   const parsed = parseCreatorAccessCsv(
-    "\uFEFFEmail Address,Name\r\nArtist@Example.com,\"A, B\"\r\nartist@example.com,duplicate\r\ninvalid,skip\r\n,blank\r\nsecond@example.com,Second"
+    "\uFEFFEmail Address,Name\r\nArtist@Example.com,\"A, B\"\r\nartist@example.com,duplicate\r\ninvalid,skip\r\njosé@example.com,non-ascii\r\nartist\u200B@example.com,zero-width\r\n,blank\r\nsecond@example.com,Second"
   );
 
   assert.deepEqual(parsed, {
     emails: ["artist@example.com", "second@example.com"],
-    invalidCount: 1,
+    invalidCount: 3,
     duplicateCount: 1
   });
   assert.throws(() => parseCreatorAccessCsv(""), /Choose a CSV/);

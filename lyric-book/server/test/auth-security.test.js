@@ -27,6 +27,9 @@ test("encrypts TOTP secrets and recovery codes are normalized before hashing", (
 test("signed sessions carry an auth version for password-reset revocation", () => {
   const token = auth.signToken({ id: 7, email: "artist@example.com", auth_version: 3 });
   assert.equal(auth.verifyToken(token).av, 3);
+  const clearOpts = auth.clearCookieOptions();
+  assert.equal("maxAge" in clearOpts, false);
+  assert.equal("expires" in clearOpts, false);
 });
 
 test("Creator Access admin endpoints authenticate users without requiring paid access", async () => {

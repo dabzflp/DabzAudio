@@ -7,6 +7,14 @@ import { emailEnabled, sendCreatorAccessInvite } from "./email.js";
 import { rateLimit, sharedRateLimit } from "./rate-limit.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ASCII_PRINTABLE_RE = /^[\x21-\x7E]+$/;
+
+function isValidCreatorAccessEmail(email) {
+  return typeof email === "string"
+    && email.length <= 254
+    && EMAIL_RE.test(email)
+    && ASCII_PRINTABLE_RE.test(email);
+}
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const MAX_RECIPIENTS = 15000;
@@ -374,7 +382,7 @@ export function parseCreatorAccessCsv(text) {
   const headerIndex = headers.findIndex((value) => value.includes("email"));
   const firstValue = rows[0][0]?.trim() || "";
   const hasHeader = headerIndex >= 0;
-  if (!hasHeader && !EMAIL_RE.test(firstValue)) {
+  if (!hasHeader && !isValidCreatorAccessEmail(firstValue)) {
     throw createHttpError(400, "The CSV needs an Email or Email Address column.");
   }
 
@@ -388,7 +396,7 @@ export function parseCreatorAccessCsv(text) {
   for (const dataRow of dataRows) {
     const email = String(dataRow[emailColumn] || "").trim().toLowerCase();
     if (!email) continue;
-    if (email.length > 254 || !EMAIL_RE.test(email)) {
+    if (!isValidCreatorAccessEmail(email)) {
       invalidCount++;
       continue;
     }
@@ -675,7 +683,7 @@ export function registerCreatorAccessRoutes(app) {
     uploadCreatorAccessPdf,
     async (req, res) => {
       const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
-      if (email.length > 254 || !EMAIL_RE.test(email)) {
+      if (!isValidCreatorAccessEmail(email)) {
         return res.status(400).json({ error: "Enter a valid recipient email address." });
       }
       if (!emailEnabled()) {

@@ -31,7 +31,7 @@ import { v2 as cloudinary } from "cloudinary";
 import http from "http";
 
 import { pool, connectWithRetry } from "./db.js";
-import { signToken, requireAuth, cookieOptions, COOKIE_NAME } from "./auth.js";
+import { signToken, requireAuth, cookieOptions, clearCookieOptions, COOKIE_NAME } from "./auth.js";
 import { sendPasswordReset, sendShareInvite, emailEnabled } from "./email.js";
 import { isMfaEncryptionConfigured, recordSuccessfulLogin, signMfaChallenge } from "./auth-security.js";
 import { accountHasMfa, registerMfaRoutes } from "./mfa-routes.js";
@@ -157,7 +157,7 @@ app.delete("/api/me", requireAuth, rateLimit({ windowMs: 15 * 60 * 1000, max: 5 
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Account not found." });
     }
-    res.clearCookie(COOKIE_NAME, cookieOptions());
+    res.clearCookie(COOKIE_NAME, clearCookieOptions());
     res.json({ ok: true, message: "Account deleted." });
   } catch (err) {
     console.error("Delete account error:", err);
@@ -384,7 +384,7 @@ app.post("/api/auth/login", sharedRateLimit({
 });
 
 app.post("/api/auth/logout", (req, res) => {
-  res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
+  res.clearCookie(COOKIE_NAME, clearCookieOptions());
   res.json({ ok: true });
 });
 

@@ -41,6 +41,11 @@ export function cookieOptions() {
   };
 }
 
+export function clearCookieOptions() {
+  const { maxAge: _maxAge, ...options } = cookieOptions();
+  return options;
+}
+
 export function verifyToken(token) {
   return jwt.verify(token, JWT_SECRET);
 }
@@ -96,7 +101,7 @@ export async function requireAuth(req, res, next) {
     if (!billing) return res.status(401).json({ error: "Account not found." });
     const currentAuthVersion = Number(billing.auth_version || 0);
     if (Number(payload.av ?? 0) !== currentAuthVersion) {
-      res.clearCookie(COOKIE_NAME, { ...cookieOptions(), maxAge: undefined });
+      res.clearCookie(COOKIE_NAME, clearCookieOptions());
       return res.status(401).json({ code: "SESSION_REVOKED", error: "Your session has ended. Please sign in again." });
     }
     req.user.authVersion = currentAuthVersion;
