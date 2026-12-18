@@ -99,6 +99,54 @@ export async function sendCreatorAccessInvite(to, { inviteUrl, expiresAt, invite
   return { sent: true, messageId: result.data?.id };
 }
 
+export async function sendMarketingUpdate(to, {
+  subject,
+  headline,
+  artistName,
+  featureTitle,
+  body,
+  ctaUrl,
+  ctaLabel,
+  recipientId,
+  attachment,
+  imageUrl
+}) {
+  const who = artistName
+    ? `<p style="color:#fff;line-height:1.5;margin:0 0 12px"><b>${escapeHtml(artistName)}</b>${featureTitle ? ` · ${escapeHtml(featureTitle)}` : ""}</p>`
+    : "";
+  const image = marketingImageTag(imageUrl, artistName || featureTitle || headline);
+  const paragraphs = String(body || "")
+    .split(/\n{2,}/)
+    .filter((paragraph) => paragraph.trim())
+    .map((paragraph) => `<p style="color:#9b9b9b;line-height:1.5">${escapeHtml(paragraph).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+  const button = ctaUrl && ctaLabel ? ctaButton(ctaUrl, escapeHtml(ctaLabel)) : "";
+  const html = shell(`
+    <h2 style="color:#fff;margin:0 0 12px">${escapeHtml(headline)}</h2>
+    ${who}
+    ${image}
+    ${paragraphs}
+    ${button}
+    <p style="color:#6f6f6f;font-size:12px">You're receiving this creator update from DabzAudio. Reply to this email if you no longer want these updates.</p>`);
+
+  if (!resend) return { sent: false };
+  const result = await resend.emails.send({
+    from: FROM,
+    to,
+    subject,
+    html,
+    ...(attachment ? { attachments: [attachment] } : {}),
+    tags: [{ name: "marketing_recipient_id", value: String(recipientId) }]
+  });
+  if (result.error) {
+    const error = new Error(result.error.message || "Resend could not deliver the creator update.");
+    error.code = result.error.name;
+    error.statusCode = result.error.statusCode;
+    throw error;
+  }
+  return { sent: true, messageId: result.data?.id };
+}
+
 // Shared email chrome (dark card with the DabzAudio badge).
 function shell(inner) {
   return `
@@ -127,6 +175,12 @@ function createEmailBrandMark() {
       <table role="presentation" height="18" cellpadding="0" cellspacing="0" border="0"><tr height="18">${bars}</tr></table>
     </td></tr>
   </table>`;
+}
+
+function marketingImageTag(imageUrl, alt) {
+  const src = String(imageUrl || "").trim();
+  if (!/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+$/.test(src)) return "";
+  return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt || "Creator update")}" width="464" style="display:block;width:100%;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;margin:0 0 16px" />`;
 }
 
 function ctaButton(url, label) {

@@ -56,30 +56,85 @@
       <button class="tab" data-tab="blog">Blog</button>
     </nav>
 
-    <div class="topActions">
-      <button id="adminOpen" class="btn small subtle" title="Admin">Admin</button>
-    </div>
   </header>
 
   <main class="layout">
-    <aside class="panel" id="createPanel">
+    <details class="panel composer" id="createPanel">
+      <summary class="composer-summary">Create a post</summary>
+      <div class="composer-body">
       <h3>Create Forum Post</h3>
-      <p class="hint">Blog is read/comment only. Use Forum for questions + answers.</p>
+      <p class="hint composer-hint">A question, or an album card with a cover and listen links.</p>
+      <div class="mode-switch">
+        <button id="modeQuestion" class="chip active" type="button">Question</button>
+        <button id="modeAlbum" class="chip" type="button">Album card</button>
+      </div>
 
-      <label class="label">Category</label>
-      <select id="postCategory" class="input"></select>
+      <div id="categoryField">
+        <label class="label">Category</label>
+        <select id="postCategory" class="input"></select>
+      </div>
 
-      <label class="label">Title</label>
-      <input id="postTitle" class="input" placeholder="e.g. FL Studio buffer crackle..." />
+      <div id="questionFields">
+        <label class="label">Title</label>
+        <input id="postTitle" class="input" placeholder="e.g. FL Studio buffer crackle..." />
 
-      <label class="label">Content</label>
-      <textarea id="postContent" class="input" rows="6" placeholder="Ask a question or share a fix..."></textarea>
+        <label class="label">Content</label>
+        <textarea id="postContent" class="input" rows="4" placeholder="Ask a question or share a fix..."></textarea>
 
-      <label class="label">Name (optional)</label>
-      <input id="postAuthor" class="input" placeholder="Anonymous" />
+        <label class="label">Name (optional)</label>
+        <input id="postAuthor" class="input" placeholder="Anonymous" />
 
-      <button id="publishBtn" class="btn glow">Post to Forum</button>
-    </aside>
+        <button id="publishBtn" class="btn glow">Post to Forum</button>
+      </div>
+
+      <div id="albumFields" class="hidden">
+        <label class="label">Release</label>
+        <select id="albumKind" class="input">
+          <option value="single">Single</option>
+          <option value="ep">EP</option>
+          <option value="album">Album</option>
+        </select>
+
+        <label class="label">Title</label>
+        <input id="albumTitle" class="input" maxlength="140" placeholder="Release title" />
+
+        <label class="label">Artist</label>
+        <input id="albumArtist" class="input" maxlength="80" placeholder="Artist name" />
+
+        <label class="label">Note</label>
+        <textarea id="albumNote" class="input" rows="2" maxlength="800" placeholder="A short line about the release"></textarea>
+
+        <div class="cover-block">
+          <label class="label" for="albumImage">Cover or EPK image</label>
+          <input id="albumImage" class="input" placeholder="https://... cover image" />
+          <div class="cover-row">
+            <input id="albumImageFile" class="cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Choose a cover image" />
+            <button id="albumUpload" class="btn" type="button">Upload cover</button>
+          </div>
+        </div>
+
+        <details class="listen-drawer">
+          <summary>Listen links</summary>
+          <p class="hint">Paste the links you have. The card shows those icons under Listen now.</p>
+          <div class="listen-fields">
+          <label>Spotify<input id="linkSpotify" class="input" placeholder="https://open.spotify.com/..." /></label>
+          <label>Apple Music<input id="linkApple" class="input" placeholder="https://music.apple.com/..." /></label>
+          <label>YouTube<input id="linkYoutube" class="input" placeholder="https://youtube.com/..." /></label>
+          <label>YouTube Music<input id="linkYoutubeMusic" class="input" placeholder="https://music.youtube.com/..." /></label>
+          <label>Amazon Music<input id="linkAmazon" class="input" placeholder="https://music.amazon.com/..." /></label>
+          <label>Deezer<input id="linkDeezer" class="input" placeholder="https://www.deezer.com/..." /></label>
+          <label>TIDAL<input id="linkTidal" class="input" placeholder="https://tidal.com/..." /></label>
+          <label>SoundCloud<input id="linkSoundcloud" class="input" placeholder="https://soundcloud.com/..." /></label>
+          <label>Audiomack<input id="linkAudiomack" class="input" placeholder="https://audiomack.com/..." /></label>
+          <label>Boomplay<input id="linkBoomplay" class="input" placeholder="https://www.boomplay.com/..." /></label>
+          <label>Bandcamp<input id="linkBandcamp" class="input" placeholder="https://artist.bandcamp.com/..." /></label>
+          </div>
+        </details>
+        <button id="publishAlbumBtn" class="btn glow" type="button">Post album card</button>
+        <p id="albumStatus" class="hint"></p>
+      </div>
+      </div>
+    </details>
 
     <section class="feed">
       <div class="feedHead">
@@ -87,9 +142,9 @@
           <h2 id="feedTitle">Forum</h2>
           <div class="chips" id="categoryChips"></div>
         </div>
-        <div class="feedControls">
-          <input id="search" class="input small" placeholder="Search title..." />
-          <button id="refreshBtn" class="btn small">Refresh</button>
+        <div class="feedTools">
+          <input id="search" class="input small" type="search" placeholder="Search title or artist" aria-label="Search title or artist" />
+          <button id="refreshBtn" class="btn small" type="button">Refresh</button>
         </div>
       </div>
 
@@ -114,55 +169,13 @@
     }
   </script>
 
-  <div id="adminOverlay" class="modal hidden">
-    <div class="modal-backdrop" data-close-admin></div>
-    <div class="modal-card">
-      <div class="modal-head">
-        <div>
-          <div class="title">Admin Blog Publish</div>
-          <div class="sub">Private · requires admin token</div>
-        </div>
-        <button id="adminClose" class="btn small">Close</button>
-      </div>
-      <div class="modal-body">
-        <label class="label">Admin Token</label>
-        <input id="adminToken" class="input" type="password" placeholder="Paste ADMIN_TOKEN" />
-        <label class="remember"><input type="checkbox" id="rememberAdmin" /> Remember on this device</label>
-
-        <label class="label">Category</label>
-        <select id="adminCategory" class="input"></select>
-
-        <label class="label">Title</label>
-        <input id="adminTitle" class="input" placeholder="Article title" />
-
-        <label class="label">Content</label>
-        <textarea id="adminContent" class="input" rows="8" placeholder="Write your article..."></textarea>
-
-        <label class="label">Author</label>
-        <input id="adminAuthor" class="input" placeholder="Dabz Audio" />
-
-        <label class="label">Image URL (optional)</label>
-        <input id="adminImage" class="input" placeholder="https://..." />
-
-        <label class="label">Or upload image</label>
-        <input id="adminImageFile" class="input" type="file" accept="image/*" />
-        <button id="adminUpload" class="btn small" type="button" style="margin-top:8px;">Upload to Cloudinary</button>
-        <p class="hint">Uploads use your admin token; we only keep the returned URL.</p>
-
-        <div class="modal-actions">
-          <button id="adminPublish" class="btn glow">Publish Blog</button>
-          <span id="adminStatus" class="hint"></span>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <footer class="hub-footer" style="text-align:center;padding:18px 16px 28px;font-size:13px;opacity:.85">
     &copy; DabzAudio &middot;
     <a href="/privacy.html">Privacy Policy</a> &middot;
     <a href="/cookies.html">Cookie Policy</a>
   </footer>
 
+  <script src="album-card.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

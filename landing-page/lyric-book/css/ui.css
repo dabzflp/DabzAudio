@@ -888,6 +888,12 @@ html[data-theme="light"] body.dabz-lite:not([data-product]) .shared-track b {
     border-radius: 20px;
     background: var(--lb-surface-raised);
     box-shadow: var(--lb-shadow);
+    max-height: calc(100vh - 100% - 20px - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 100% - 20px - env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   body.dabz-lite:not([data-product]) .site-header.menu-open .header-actions {

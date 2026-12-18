@@ -209,6 +209,15 @@
     const setAcctMenu = (open) => {
       acctPop.hidden = !open;
       acctBtn.setAttribute("aria-expanded", String(open));
+      if (!open) return;
+      const menu = document.getElementById("headerActions");
+      const danger = acctPop.querySelector(".acct-item.danger");
+      if (!menu || !danger || menu.scrollHeight <= menu.clientHeight) return;
+      const menuBox = menu.getBoundingClientRect();
+      const dangerBox = danger.getBoundingClientRect();
+      if (dangerBox.bottom > menuBox.bottom - 8) {
+        menu.scrollTop += dangerBox.bottom - menuBox.bottom + 12;
+      }
     };
     acctBtn.addEventListener("click", (event) => { event.stopPropagation(); setAcctMenu(acctPop.hidden); });
     document.addEventListener("click", (event) => { if (!acctMenu.contains(event.target)) setAcctMenu(false); }, true);

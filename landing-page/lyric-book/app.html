@@ -519,7 +519,11 @@
       var toggle = document.getElementById("menuToggle");
       var actions = document.getElementById("headerActions");
       if (!header || !toggle || !actions) return;
-      function close() { header.classList.remove("menu-open"); toggle.setAttribute("aria-expanded", "false"); }
+      function close() {
+        header.classList.remove("menu-open");
+        toggle.setAttribute("aria-expanded", "false");
+        actions.scrollTop = 0;
+      }
       toggle.addEventListener("click", function (e) {
         e.stopPropagation();
         var open = header.classList.toggle("menu-open");

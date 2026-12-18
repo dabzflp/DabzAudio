@@ -598,6 +598,12 @@ html[data-theme="light"] .lb-low-credit-actions a {
     background: #141414; border: 1px solid var(--line); border-radius: 12px;
     box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
     display: none; z-index: 40;
+    max-height: calc(100vh - 100% - 18px - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 100% - 18px - env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
   .site-header.menu-open .header-actions { display: flex; }
   .header-actions .btn,

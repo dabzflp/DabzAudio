@@ -27,6 +27,26 @@
   const activitySearch = document.getElementById("activitySearch");
   const activityFilter = document.getElementById("activityFilter");
   const dashboardNavLinks = document.querySelectorAll(".dashboard-nav-link");
+  const marketingForm = document.getElementById("marketingForm");
+  const marketingResult = document.getElementById("marketingResult");
+  const marketingKind = document.getElementById("marketingKind");
+  const marketingSubjectField = document.getElementById("marketingSubjectField");
+  const sendMarketingOneButton = document.getElementById("sendMarketingOneBtn");
+  const sendMarketingCsvButton = document.getElementById("sendMarketingCsvBtn");
+  const marketingProgress = document.getElementById("marketingProgress");
+  const marketingProgressLabel = document.getElementById("marketingProgressLabel");
+  const marketingProgressTrack = document.getElementById("marketingProgressTrack");
+  const marketingProgressBar = document.getElementById("marketingProgressBar");
+  const marketingProgressMeta = document.getElementById("marketingProgressMeta");
+  const updateSummary = document.getElementById("updateSummary");
+  const updateFunnel = document.getElementById("updateFunnel");
+  const updateHealth = document.getElementById("updateHealth");
+  const updateRows = document.getElementById("updateRows");
+  const updateEmpty = document.getElementById("updateEmpty");
+  const updateLimit = document.getElementById("updateLimit");
+  const updateStatus = document.getElementById("updateStatus");
+  const updateSearch = document.getElementById("updateSearch");
+  const updateFilter = document.getElementById("updateFilter");
 
   const eventLabels = {
     "email.sent": "Sent",
@@ -61,18 +81,51 @@
     { key: "expired", label: "Expired links", tone: "warn" }
   ];
   const ACTIVE_CAMPAIGN_STORAGE_KEY = "lb_creator_access_active_campaign";
+  const MARKETING_CAMPAIGN_STORAGE_KEY = "lb_marketing_active_campaign";
   const CAMPAIGN_POLL_INTERVAL_MS = 1500;
+  const updateMetrics = [
+    { key: "recipients", label: "Updates queued", note: "Creator updates only", icon: "✦", tone: "orange" },
+    { key: "sent", label: "Sent via Resend", note: "Accepted by email provider", icon: "↗", tone: "blue" },
+    { key: "delivered", label: "Delivered", note: "Confirmed by Resend", icon: "✓", tone: "green" },
+    { key: "opened", label: "Opened", note: "Update opens only", icon: "◉", tone: "violet" }
+  ];
+  const updateFunnelStages = [
+    { key: "sent", label: "Sent" },
+    { key: "delivered", label: "Delivered" },
+    { key: "opened", label: "Opened" },
+    { key: "clicked", label: "Clicked" }
+  ];
+  const updateAttentionItems = [
+    { key: "delayed", label: "Delivery delayed", tone: "warn" },
+    { key: "failed", label: "Failed to send", tone: "bad" },
+    { key: "bounced", label: "Bounced", tone: "bad" },
+    { key: "complained", label: "Spam complaints", tone: "bad" },
+    { key: "suppressed", label: "Suppressed", tone: "warn" }
+  ];
+  const updateKindLabels = {
+    artist_of_week: "Artist of the week",
+    new_release: "New release on the way",
+    custom: "Custom note"
+  };
   let latestActivity = null;
+  let latestMarketing = null;
+  let marketingPreviewUrl = "";
   let activeCampaignPollTimer = null;
+  let activeMarketingPollTimer = null;
 
   window.LB.apiFetch("/api/admin/creator-access/status")
     .then(() => {
       setAdminStatus("is-ok", "Administrator access confirmed");
       dashboardContent.hidden = false;
       loadActivity();
+      loadMarketingSummary();
       const pendingCampaignId = getSavedActiveCampaignId();
       if (pendingCampaignId) {
         resumeCampaignPolling(pendingCampaignId);
+      }
+      const pendingMarketingId = getSavedMarketingCampaignId();
+      if (pendingMarketingId) {
+        resumeMarketingPolling(pendingMarketingId);
       }
     })
     .catch((error) => {
@@ -208,9 +261,22 @@
     }
   });
 
-  refreshActivityButton.addEventListener("click", loadActivity);
+  refreshActivityButton.addEventListener("click", () => {
+    loadActivity();
+    loadMarketingSummary();
+  });
   activitySearch.addEventListener("input", renderActivityRows);
   activityFilter.addEventListener("change", renderActivityRows);
+  marketingKind.addEventListener("change", syncMarketingComposer);
+  marketingForm.addEventListener("input", updateMarketingPreview);
+  document.getElementById("marketingImage").addEventListener("change", updateMarketingPreview);
+  marketingForm.addEventListener("submit", submitMarketingForm);
+  document.getElementById("hubUnlockBtn").addEventListener("click", unlockHubPublisher);
+  document.getElementById("hubUploadBtn").addEventListener("click", uploadHubImage);
+  document.getElementById("hubPublishBtn").addEventListener("click", publishHubArticle);
+  updateSearch.addEventListener("input", renderUpdateRows);
+  updateFilter.addEventListener("change", renderUpdateRows);
+  syncMarketingComposer();
   window.addEventListener("hashchange", updateActiveNavigation);
   updateActiveNavigation();
 
@@ -379,7 +445,7 @@
     return row;
   }
 
-  function renderEmailCell(invite) {
+  function renderEmailCell(invite, emptyLabel = "Link only") {
     const cell = document.createElement("td");
     const eventList = document.createElement("div");
     eventList.className = "activity-events";
@@ -393,7 +459,7 @@
     } else if (events.length) {
       eventList.append(statePill("Resend activity recorded", "neutral"));
     } else {
-      eventList.append(statePill("Link only", "neutral"));
+      eventList.append(statePill(emptyLabel, "neutral"));
     }
 
     for (const event of events) {
@@ -635,5 +701,582 @@
     link.download = `creator-access-${campaign.campaignId}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function syncMarketingComposer() {
+    marketingSubjectField.hidden = marketingKind.value !== "custom";
+    updateMarketingPreview();
+  }
+
+  function marketingFields() {
+    return {
+      kind: marketingKind.value,
+      name: document.getElementById("marketingName").value.trim(),
+      artistName: document.getElementById("marketingArtist").value.trim(),
+      featureTitle: document.getElementById("marketingTitle").value.trim(),
+      body: document.getElementById("marketingBody").value.trim(),
+      subject: document.getElementById("marketingSubject").value.trim(),
+      ctaUrl: document.getElementById("marketingCtaUrl").value.trim(),
+      ctaLabel: document.getElementById("marketingCtaLabel").value.trim()
+    };
+  }
+
+  function updateMarketingPreview() {
+    const fields = marketingFields();
+    const subject = document.getElementById("marketingPreviewSubject");
+    const body = document.getElementById("marketingPreviewBody");
+    let headline = "Artist of the week";
+    let line = fields.subject || "A note from DabzAudio";
+    if (fields.kind === "artist_of_week") {
+      headline = "Artist of the week";
+      line = fields.artistName ? `Artist of the week: ${fields.artistName}` : "Artist of the week";
+    } else if (fields.kind === "new_release") {
+      headline = "New release on the way";
+      line = fields.featureTitle ? `New release on the way: ${fields.featureTitle}` : "New release on the way";
+    } else if (fields.subject) {
+      headline = fields.subject;
+      line = fields.subject;
+    }
+    subject.textContent = line;
+    const who = [fields.artistName, fields.featureTitle].filter(Boolean).join(" · ");
+    const button = fields.ctaUrl && fields.ctaLabel ? `\n\n${fields.ctaLabel}` : "";
+    body.textContent = [headline, who, fields.body].filter(Boolean).join("\n") + button;
+    showMarketingPreviewImage(document.getElementById("marketingImage").files[0]);
+  }
+
+  function showMarketingPreviewImage(file) {
+    const image = document.getElementById("marketingPreviewImage");
+    if (marketingPreviewUrl) {
+      URL.revokeObjectURL(marketingPreviewUrl);
+      marketingPreviewUrl = "";
+    }
+    if (!file) {
+      image.hidden = true;
+      image.removeAttribute("src");
+      return;
+    }
+    marketingPreviewUrl = URL.createObjectURL(file);
+    image.src = marketingPreviewUrl;
+    image.alt = file.name || "Update image";
+    image.hidden = false;
+  }
+
+  function validateMarketingFields(fields, pdf, image) {
+    if (!fields.body) return "Enter the update message.";
+    if (fields.kind !== "custom" && !fields.artistName) return "Enter the artist name.";
+    if (fields.kind === "artist_of_week" && !fields.featureTitle) return "Enter what this artist is being featured for.";
+    if (fields.kind === "new_release" && !fields.featureTitle) return "Enter the release title.";
+    if (fields.kind === "custom" && !fields.subject) return "Enter a subject.";
+    if (fields.ctaUrl && !/^https:\/\//i.test(fields.ctaUrl)) return "The button link must be an https URL.";
+    if (fields.ctaUrl && !fields.ctaLabel) return "Enter a button label.";
+    if (pdf && !pdf.name.toLowerCase().endsWith(".pdf")) return "Choose a PDF file to attach.";
+    if (pdf && pdf.size > 5 * 1024 * 1024) return "The PDF attachment must be 5 MB or smaller.";
+    if (image && !/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(image.name)) return "Choose a JPEG, PNG, WebP, GIF, or HEIC image.";
+    if (image && image.size > 6 * 1024 * 1024) return "The image must be 6 MB or smaller.";
+    return "";
+  }
+
+  function appendMarketingFields(formData, fields, pdf, image) {
+    formData.append("kind", fields.kind);
+    formData.append("name", fields.name);
+    formData.append("artistName", fields.artistName);
+    formData.append("featureTitle", fields.featureTitle);
+    formData.append("body", fields.body);
+    formData.append("subject", fields.subject);
+    formData.append("ctaUrl", fields.ctaUrl);
+    formData.append("ctaLabel", fields.ctaLabel);
+    if (pdf) formData.append("pdf", pdf);
+    if (image) formData.append("image", image);
+  }
+
+  async function submitMarketingForm(event) {
+    event.preventDefault();
+    clearResult(marketingResult);
+    const csvSubmit = event.submitter === sendMarketingCsvButton;
+    const fields = marketingFields();
+    const pdf = document.getElementById("marketingPdf").files[0];
+    const image = document.getElementById("marketingImage").files[0];
+    const validationError = validateMarketingFields(fields, pdf, image);
+    if (validationError) {
+      showResult(marketingResult, "err", validationError);
+      return;
+    }
+
+    if (csvSubmit) {
+      const file = document.getElementById("marketingCsv").files[0];
+      if (!file) {
+        showResult(marketingResult, "err", "Choose a recipient CSV.");
+        return;
+      }
+      stopMarketingPolling();
+      setButtonLoading(sendMarketingCsvButton, true, "Preparing CSV update…");
+      showMarketingProgress({
+        label: "Preparing CSV update…",
+        percent: 0,
+        meta: "Uploading recipients and sending through Resend…"
+      });
+      try {
+        const formData = new FormData();
+        appendMarketingFields(formData, fields, pdf, image);
+        formData.append("csv", await file.text());
+        formData.append("async", "true");
+        const campaign = await window.LB.apiFetch("/api/admin/creator-access/marketing/campaigns", {
+          method: "POST",
+          body: formData,
+          directApi: true
+        });
+        if (campaign.accepted && campaign.campaignId) {
+          saveMarketingCampaignId(campaign.campaignId);
+          updateMarketingProgressUi(campaign);
+          scheduleMarketingPoll(campaign.campaignId);
+          return;
+        }
+        finishMarketingSuccess(campaign);
+      } catch (error) {
+        hideMarketingProgress();
+        setButtonLoading(sendMarketingCsvButton, false, "Send CSV update ↓");
+        const details = error.data || {};
+        if (details.updateCreated) document.getElementById("marketingCsv").value = "";
+        if (details.updateCreated && Array.isArray(details.recipients)) downloadMarketingCsv(details);
+        showResult(marketingResult, "err", marketingErrorMessage(error));
+      }
+      return;
+    }
+
+    const email = document.getElementById("marketingEmail").value.trim();
+    if (!email) {
+      showResult(marketingResult, "err", "Enter a recipient email address.");
+      return;
+    }
+    setButtonLoading(sendMarketingOneButton, true, "Sending update…");
+    try {
+      const formData = new FormData();
+      appendMarketingFields(formData, fields, pdf, image);
+      formData.append("email", email);
+      const response = await window.LB.apiFetch("/api/admin/creator-access/marketing/sends", {
+        method: "POST",
+        body: formData,
+        directApi: true
+      });
+      showResult(
+        marketingResult,
+        "ok",
+        `Update “${response.subject || "creator update"}” sent to ${email}.${response.trackingPending ? " Resend activity may take a moment to appear." : ""}`
+      );
+      document.getElementById("marketingEmail").value = "";
+      loadMarketingSummary();
+    } catch (error) {
+      showResult(marketingResult, "err", error.message || "Could not send the update.");
+    } finally {
+      setButtonLoading(sendMarketingOneButton, false, "Send update →");
+    }
+  }
+
+  function marketingErrorMessage(error) {
+    const details = error.data || {};
+    const skipped = details.skippedSuppressedCount != null
+      ? ` Skipped ${formatCount(details.skippedSuppressedCount)} opted-out addresses, ${formatCount(details.duplicateCount)} duplicates, and ${formatCount(details.invalidCount)} invalid addresses.`
+      : "";
+    return `${error.message || "Could not send the update."}${skipped}`;
+  }
+
+  async function loadMarketingSummary() {
+    updateStatus.className = "inline-result";
+    updateStatus.textContent = "Refreshing updates…";
+    try {
+      latestMarketing = await window.LB.apiFetch("/api/admin/creator-access/marketing/summary");
+      renderMarketingDashboard(latestMarketing);
+      updateStatus.textContent = "";
+    } catch (error) {
+      updateStatus.className = "inline-result err";
+      updateStatus.textContent = error.message || "Could not load creator update activity.";
+    }
+  }
+
+  function renderMarketingDashboard(data) {
+    const summary = data.summary || {};
+    renderCountCards(updateSummary, updateMetrics, summary);
+    renderCountFunnel(updateFunnel, updateFunnelStages, summary, Number(summary.recipients || 0), "updates");
+    renderCountHealth(updateHealth, updateAttentionItems, summary);
+    renderUpdateRows();
+    updateLimit.textContent = `Showing the latest ${data.shownLimit} updates. Summary totals include all creator updates.`;
+  }
+
+  function renderCountCards(container, definitions, summary) {
+    container.replaceChildren();
+    for (const metric of definitions) {
+      const card = document.createElement("article");
+      card.className = "metric-card";
+      const icon = document.createElement("span");
+      icon.className = `metric-icon ${metric.tone}`;
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = metric.icon;
+      const copy = document.createElement("div");
+      copy.className = "metric-copy";
+      const label = document.createElement("span");
+      label.className = "metric-label";
+      label.textContent = metric.label;
+      const value = document.createElement("strong");
+      value.className = "metric-value";
+      value.textContent = formatCount(summary[metric.key]);
+      const note = document.createElement("span");
+      note.className = "metric-note";
+      note.textContent = metric.note;
+      copy.append(label, value, note);
+      card.append(icon, copy);
+      container.append(card);
+    }
+  }
+
+  function renderCountFunnel(container, stages, summary, total, noun) {
+    container.replaceChildren();
+    for (const stage of stages) {
+      const value = Number(summary[stage.key] || 0);
+      const ratio = total ? Math.min(100, Math.round((value / total) * 100)) : 0;
+      const row = document.createElement("div");
+      row.className = "funnel-stage";
+      const label = document.createElement("span");
+      label.className = "funnel-label";
+      label.textContent = stage.label;
+      const track = document.createElement("div");
+      track.className = "funnel-track";
+      track.setAttribute("role", "progressbar");
+      track.setAttribute("aria-label", `${stage.label} ${noun}`);
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", "100");
+      track.setAttribute("aria-valuenow", String(ratio));
+      const bar = document.createElement("div");
+      bar.className = "funnel-bar";
+      bar.style.width = `${ratio}%`;
+      track.append(bar);
+      const count = document.createElement("span");
+      count.className = "funnel-value";
+      count.textContent = `${formatCount(value)} · ${ratio}%`;
+      row.append(label, track, count);
+      container.append(row);
+    }
+  }
+
+  function renderCountHealth(container, items, summary) {
+    container.replaceChildren();
+    for (const item of items) {
+      const count = Number(summary[item.key] || 0);
+      const row = document.createElement("div");
+      row.className = "health-item";
+      const label = document.createElement("span");
+      label.className = "health-label";
+      const dot = document.createElement("span");
+      dot.className = `health-dot ${count ? item.tone : "good"}`;
+      dot.setAttribute("aria-hidden", "true");
+      const text = document.createElement("span");
+      text.textContent = item.label;
+      label.append(dot, text);
+      const value = document.createElement("strong");
+      value.className = "health-count";
+      value.textContent = formatCount(count);
+      row.append(label, value);
+      container.append(row);
+    }
+  }
+
+  function renderUpdateRows() {
+    const query = updateSearch.value.trim().toLowerCase();
+    const filter = updateFilter.value;
+    const recipients = (latestMarketing?.recipients || []).filter((recipient) => {
+      const events = Array.isArray(recipient.events) ? recipient.events : [];
+      const eventTypes = new Set(events.map((event) => event.type));
+      const matchesFilter = filter === "all"
+        || (filter === "sent" && (recipient.emailSentAt || eventTypes.has("email.sent")))
+        || (filter === "delivered" && eventTypes.has("email.delivered"))
+        || (filter === "engaged" && (eventTypes.has("email.opened") || eventTypes.has("email.clicked")))
+        || (filter === "attention" && (
+          recipient.emailStatus === "failed"
+          || eventTypes.has("email.failed")
+          || eventTypes.has("email.bounced")
+          || eventTypes.has("email.complained")
+          || eventTypes.has("email.suppressed")
+          || eventTypes.has("email.delivery_delayed")
+        ));
+      if (!matchesFilter) return false;
+      if (!query) return true;
+      return [recipient.recipientEmail, recipient.campaignName, recipient.subject]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    });
+    updateRows.replaceChildren();
+    updateEmpty.hidden = recipients.length > 0;
+    for (const recipient of recipients) {
+      const row = document.createElement("tr");
+      row.append(
+        textCell(recipient.recipientEmail || "Unavailable"),
+        textCell(updateKindLabels[recipient.kind] || recipient.campaignName || "Update"),
+        textCell(recipient.subject || recipient.campaignName || "Update"),
+        renderEmailCell(recipient, "Not sent yet")
+      );
+      updateRows.append(row);
+    }
+  }
+
+  function showMarketingProgress({ label, percent, meta }) {
+    const safePercent = Math.max(0, Math.min(100, Math.round(percent || 0)));
+    marketingProgress.hidden = false;
+    marketingProgressLabel.textContent = label;
+    marketingProgressTrack.setAttribute("aria-valuenow", String(safePercent));
+    marketingProgressBar.style.width = `${safePercent}%`;
+    marketingProgressMeta.textContent = meta;
+  }
+
+  function hideMarketingProgress() {
+    marketingProgress.hidden = true;
+  }
+
+  function saveMarketingCampaignId(campaignId) {
+    try {
+      sessionStorage.setItem(MARKETING_CAMPAIGN_STORAGE_KEY, String(campaignId));
+    } catch {}
+  }
+
+  function getSavedMarketingCampaignId() {
+    try {
+      return sessionStorage.getItem(MARKETING_CAMPAIGN_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function clearSavedMarketingCampaignId() {
+    try {
+      sessionStorage.removeItem(MARKETING_CAMPAIGN_STORAGE_KEY);
+    } catch {}
+  }
+
+  function stopMarketingPolling() {
+    if (activeMarketingPollTimer) {
+      clearTimeout(activeMarketingPollTimer);
+      activeMarketingPollTimer = null;
+    }
+  }
+
+  function updateMarketingProgressUi(progress) {
+    const total = Number(progress.totalCount || 0);
+    const processed = Number(progress.processedCount || 0);
+    const sent = Number(progress.sentCount || 0);
+    const failed = Number(progress.failedCount || 0);
+    const remaining = Math.max(0, total - processed);
+    const percent = total ? Math.round((processed / total) * 100) : 0;
+    setButtonLoading(sendMarketingCsvButton, true, `Sending ${formatCount(processed)} / ${formatCount(total)}…`);
+    showMarketingProgress({
+      label: `Sending ${formatCount(processed)} of ${formatCount(total)} updates (${percent}%)`,
+      percent,
+      meta: `${formatCount(sent)} sent · ${formatCount(failed)} failed · ${formatCount(remaining)} remaining.`
+    });
+  }
+
+  function resumeMarketingPolling(campaignId) {
+    clearResult(marketingResult);
+    setButtonLoading(sendMarketingCsvButton, true, "Resuming update status…");
+    showMarketingProgress({
+      label: "Checking ongoing update…",
+      percent: 0,
+      meta: "Reconnecting to your active creator update…"
+    });
+    pollMarketingProgress(campaignId, 0);
+  }
+
+  function scheduleMarketingPoll(campaignId, consecutiveErrors = 0) {
+    stopMarketingPolling();
+    activeMarketingPollTimer = setTimeout(() => {
+      pollMarketingProgress(campaignId, consecutiveErrors);
+    }, CAMPAIGN_POLL_INTERVAL_MS);
+  }
+
+  async function pollMarketingProgress(campaignId, consecutiveErrors) {
+    try {
+      const progress = await window.LB.apiFetch(
+        `/api/admin/creator-access/marketing/campaigns/${encodeURIComponent(campaignId)}/progress`,
+        { directApi: true }
+      );
+      if (progress.status === "sending") {
+        updateMarketingProgressUi(progress);
+        scheduleMarketingPoll(campaignId, 0);
+        return;
+      }
+      clearSavedMarketingCampaignId();
+      if (progress.status === "failed") {
+        hideMarketingProgress();
+        setButtonLoading(sendMarketingCsvButton, false, "Send CSV update ↓");
+        if (Array.isArray(progress.recipients)) downloadMarketingCsv(progress);
+        showResult(marketingResult, "err", progress.error || "Update sending stopped unexpectedly.");
+        loadMarketingSummary();
+        return;
+      }
+      finishMarketingSuccess(progress);
+    } catch (error) {
+      if (error.status === 404 || consecutiveErrors >= 5) {
+        clearSavedMarketingCampaignId();
+        hideMarketingProgress();
+        setButtonLoading(sendMarketingCsvButton, false, "Send CSV update ↓");
+        showResult(marketingResult, "err", error.message || "Lost connection while checking update progress.");
+        loadMarketingSummary();
+        return;
+      }
+      scheduleMarketingPoll(campaignId, consecutiveErrors + 1);
+    }
+  }
+
+  function finishMarketingSuccess(campaign) {
+    clearSavedMarketingCampaignId();
+    hideMarketingProgress();
+    setButtonLoading(sendMarketingCsvButton, false, "Send CSV update ↓");
+    document.getElementById("marketingCsv").value = "";
+    if (Array.isArray(campaign.recipients)) downloadMarketingCsv(campaign);
+    const skipped = ` Skipped ${formatCount(campaign.skippedSuppressedCount)} opted-out addresses, ${formatCount(campaign.duplicateCount)} duplicates, and ${formatCount(campaign.invalidCount)} invalid addresses.`;
+    const statusText = campaign.status === "interrupted"
+      ? `Update was interrupted before finishing (${formatCount(campaign.sentCount)} sent, ${formatCount(campaign.failedCount)} failed, ${formatCount(campaign.pendingCount)} pending).`
+      : `Sent ${formatCount(campaign.sentCount)} creator updates via Resend; ${formatCount(campaign.failedCount)} failed.${skipped}`;
+    showResult(marketingResult, campaign.status === "interrupted" ? "err" : "ok", statusText);
+    loadMarketingSummary();
+  }
+
+  function downloadMarketingCsv(campaign) {
+    const rows = [
+      ["email", "email_status"],
+      ...campaign.recipients.map((recipient) => [recipient.email, recipient.emailStatus])
+    ];
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `creator-update-${campaign.campaignId}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const HUB_CATEGORIES = ["General", "Mixing", "Mastering", "DAWs", "Errors", "Plugins", "Hardware", "Recording", "Business"];
+  fillHubCategories();
+
+  function hubApiBase() {
+    if (["localhost", "127.0.0.1"].includes(location.hostname)) return "http://localhost:3000";
+    if (location.hostname === "dabzflp.com" || location.hostname === "www.dabzflp.com") return "/community-hub";
+    return "https://dabzflp.com/community-hub";
+  }
+
+  function hubToken() {
+    return document.getElementById("hubToken").value.trim();
+  }
+
+  function setHubStatus(state, message) {
+    const status = document.getElementById("hubStatus");
+    status.className = state ? `inline-result ${state}` : "inline-result";
+    status.textContent = message;
+  }
+
+  function fillHubCategories() {
+    const select = document.getElementById("hubCategory");
+    for (const category of HUB_CATEGORIES) {
+      const option = document.createElement("option");
+      option.value = category;
+      option.textContent = category;
+      select.append(option);
+    }
+  }
+
+  async function unlockHubPublisher() {
+    const token = hubToken();
+    if (!token) {
+      setHubStatus("err", "Enter the Community Hub admin code.");
+      return;
+    }
+    setHubStatus("", "Checking code…");
+    try {
+      const response = await fetch(`${hubApiBase()}/api/admin/verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token
+        },
+        body: "{}"
+      });
+      if (!response.ok) {
+        document.getElementById("hubPublisher").hidden = true;
+        setHubStatus("err", "That admin code was not accepted.");
+        return;
+      }
+      document.getElementById("hubPublisher").hidden = false;
+      setHubStatus("ok", "Code accepted. Publish the article below.");
+    } catch (error) {
+      document.getElementById("hubPublisher").hidden = true;
+      setHubStatus("err", "Could not reach the Community Hub.");
+    }
+  }
+
+  async function publishHubArticle() {
+    const token = hubToken();
+    const title = document.getElementById("hubTitleInput").value.trim();
+    const content = document.getElementById("hubContent").value.trim();
+    const author = document.getElementById("hubAuthor").value.trim() || "Dabz Audio";
+    const imageUrl = document.getElementById("hubImage").value.trim() || null;
+    if (!token) return setHubStatus("err", "Enter the Community Hub admin code.");
+    if (!title || !content) return setHubStatus("err", "Add a title and the article.");
+    setHubStatus("", "Publishing…");
+    try {
+      const response = await fetch(`${hubApiBase()}/api/posts`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token
+        },
+        body: JSON.stringify({
+          type: "blog",
+          category: document.getElementById("hubCategory").value,
+          title,
+          content,
+          author,
+          image_url: imageUrl
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) return setHubStatus("err", data.error || "Could not publish the article.");
+      document.getElementById("hubTitleInput").value = "";
+      document.getElementById("hubContent").value = "";
+      setHubStatus("ok", "Published. It is on the Community Hub blog.");
+    } catch (error) {
+      setHubStatus("err", "Could not reach the Community Hub.");
+    }
+  }
+
+  function hubFileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadHubImage() {
+    const token = hubToken();
+    if (!token) return setHubStatus("err", "Enter the Community Hub admin code.");
+    const file = document.getElementById("hubImageFile").files[0];
+    if (!file) return setHubStatus("err", "Choose an image.");
+    if (file.size > 5 * 1024 * 1024) return setHubStatus("err", "Image must be 5 MB or smaller.");
+    setHubStatus("", "Uploading image…");
+    try {
+      const response = await fetch(`${hubApiBase()}/api/upload`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-token": token
+        },
+        body: JSON.stringify({ image_base64: await hubFileToBase64(file) })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) return setHubStatus("err", data.error || "Could not upload the image.");
+      document.getElementById("hubImage").value = data.url || "";
+      setHubStatus("ok", "Image uploaded. The URL is set.");
+    } catch (error) {
+      setHubStatus("err", "Could not reach the Community Hub.");
+    }
   }
 })();

@@ -506,11 +506,27 @@ export async function handleCreatorAccessResendWebhook(req, res) {
     ? tags.find((tag) => tag?.name === "creator_access_invite_id")?.value
     : tags.creator_access_invite_id;
   const inviteId = String(inviteIdValue || "");
+  const marketingIdValue = Array.isArray(tags)
+    ? tags.find((tag) => tag?.name === "marketing_recipient_id")?.value
+    : tags.marketing_recipient_id;
+  const marketingRecipientId = String(marketingIdValue || "");
   const resendEmailId = typeof data.email_id === "string" ? data.email_id : "";
   const eventId = webhookHeaders["webhook-id"];
   const occurredAt = new Date(event.created_at);
-  if (!/^[1-9]\d*$/.test(inviteId) || !resendEmailId || !eventId || Number.isNaN(occurredAt.getTime())) {
+  const inviteTagValid = /^[1-9]\d*$/.test(inviteId);
+  const marketingTagValid = /^[1-9]\d*$/.test(marketingRecipientId);
+  if (!resendEmailId || !eventId || Number.isNaN(occurredAt.getTime()) || (!inviteTagValid && !marketingTagValid)) {
     return res.json({ received: true, ignored: true });
+  }
+  if (!inviteTagValid) {
+    const { storeMarketingResendEvent } = await import("./marketing-updates.js");
+    return storeMarketingResendEvent({
+      recipientId: marketingRecipientId,
+      resendEmailId,
+      eventId,
+      eventType: event.type,
+      occurredAt
+    }, res);
   }
 
   let client;

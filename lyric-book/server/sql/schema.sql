@@ -255,6 +255,52 @@ CREATE TABLE IF NOT EXISTS lb_creator_access_email_events (
 CREATE INDEX IF NOT EXISTS idx_lb_creator_access_email_events_invite_time
   ON lb_creator_access_email_events(invite_id, occurred_at DESC);
 
+-- Creator updates (artist of the week, new release, custom notes). Separate
+-- from invitation campaigns so delivery counts never mix with signup funnels.
+CREATE TABLE IF NOT EXISTS lb_marketing_campaigns (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  artist_name TEXT,
+  feature_title TEXT,
+  body TEXT NOT NULL,
+  cta_url TEXT,
+  cta_label TEXT,
+  image_url TEXT,
+  created_by BIGINT REFERENCES lb_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE lb_marketing_campaigns ADD COLUMN IF NOT EXISTS image_url TEXT;
+
+CREATE TABLE IF NOT EXISTS lb_marketing_recipients (
+  id BIGSERIAL PRIMARY KEY,
+  campaign_id BIGINT NOT NULL REFERENCES lb_marketing_campaigns(id) ON DELETE CASCADE,
+  email_hash TEXT NOT NULL,
+  recipient_email_encrypted TEXT NOT NULL,
+  email_status TEXT NOT NULL DEFAULT 'pending',
+  email_sent_at TIMESTAMPTZ,
+  resend_email_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (campaign_id, email_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_lb_marketing_recipients_email_hash
+  ON lb_marketing_recipients(email_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_lb_marketing_recipients_resend_email_id
+  ON lb_marketing_recipients(resend_email_id) WHERE resend_email_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS lb_marketing_email_events (
+  id BIGSERIAL PRIMARY KEY,
+  recipient_id BIGINT NOT NULL REFERENCES lb_marketing_recipients(id) ON DELETE CASCADE,
+  resend_event_id TEXT NOT NULL UNIQUE,
+  resend_email_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  occurred_at TIMESTAMPTZ NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_lb_marketing_email_events_recipient_time
+  ON lb_marketing_email_events(recipient_id, occurred_at DESC);
+
 -- Collaborators on a lyric (sharing). One row per invited email per lyric.
 -- Handles both registered users (user_id set) and people who have no account
 -- yet (user_id stays NULL until they sign up with the invited email).

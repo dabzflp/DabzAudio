@@ -52,6 +52,7 @@ import {
   redeemCreatorAccessInvite,
   registerCreatorAccessRoutes
 } from "./creator-access.js";
+import { registerMarketingUpdateRoutes } from "./marketing-updates.js";
 import { rateLimit, sharedRateLimit } from "./rate-limit.js";
 import { ensureUniqueUsername, validateUsername } from "./username.js";
 import { listCountries, normalizeCountryCode } from "./country-routing.js";
@@ -138,6 +139,7 @@ registerTransferRoutes(app);
 
 // Private Creator Access campaign management and single-use invite validation.
 registerCreatorAccessRoutes(app);
+registerMarketingUpdateRoutes(app);
 
 // Self-delete account (irreversible). Deletes the user row; cascades to
 // profiles, lyrics, collaborations, contracts, invoices, reset tokens, etc.
