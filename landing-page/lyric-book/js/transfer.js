@@ -434,6 +434,8 @@
 
   loadOlderTransfersBtn.addEventListener("click", () => loadTransfers(true));
   window.addEventListener("beforeunload", (e) => { if (sending) { e.preventDefault(); e.returnValue = ""; } });
-  if (!window.LB.isAuthed()) { location.replace("login.html"); return; }
-  loadTransfers();
+  window.LB.ready().then((signedIn) => {
+    if (!signedIn) { location.replace("login.html"); return; }
+    loadTransfers();
+  });
 })();

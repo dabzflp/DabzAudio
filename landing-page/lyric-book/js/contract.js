@@ -1,8 +1,7 @@
 (function () {
-  if (!window.LB.isAuthed()) {
-    location.replace("login.html");
-    return;
-  }
+  window.LB.ready().then((signedIn) => {
+    if (!signedIn) location.replace("login.html");
+  });
 
   const els = {
     form: document.getElementById("contractForm"),
@@ -246,6 +245,9 @@
     }
   });
 
-  addSigner();
-  loadSavedContracts();
+  window.LB.ready().then((signedIn) => {
+    if (!signedIn) return;
+    addSigner();
+    loadSavedContracts();
+  });
 })();

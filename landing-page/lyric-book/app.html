@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="css/ui.css" />
   <link rel="icon" type="image/png" href="../assets/img/dabzaudiobck.png" />
   <script src="js/config.js"></script>
+  <script src="../assets/js/analytics.js"></script>
   <script src="js/api.js"></script>
   <script src="js/pwtoggle.js" defer></script>
 </head>
@@ -39,15 +40,25 @@
         <span aria-hidden="true">🔔</span>
         <span class="bell-count" id="invitesCount">0</span>
       </button>
-      <button class="btn subtle small" id="giftAnyBtn" type="button" title="Send an artist a gift" hidden>Gift an artist</button>
-      <button class="btn subtle small" id="giftsBtn" type="button" title="Gifts & payouts" hidden>Gifts</button>
-      <button class="btn subtle small" id="invoicesBtn" type="button" title="Invoices" hidden>Invoices <span class="inv-badge" id="invoicesBadge" hidden>0</span></button>
-      <a class="btn subtle small" id="playbackBtn" href="playback.html" title="Your music Playback">Playback</a>
-      <a class="btn subtle small" id="vocalEngineBtn" href="vocal-engine.html" title="Convert or clean vocal takes">Vocal Engine</a>
-      <a class="btn subtle small" id="transferBtn" href="transfer.html" title="Send large files to other creatives">Transfer files</a>
-      <a class="btn subtle small" id="contractBtn" href="contract.html" title="Split Sheet">Split Sheet</a>
-      <a class="btn subtle small" id="membershipBtn" href="subscription.html" title="Lyric Book membership">Plan</a>
-      <a class="btn subtle small" id="creatorAccessBtn" href="creator-access-admin.html" hidden>Creator Access</a>
+      <a class="btn subtle small" id="communityHubBtn" href="/community-hub/" title="Open the Community Hub">Community Hub</a>
+      <div class="studio-menu" id="studioMenu">
+        <button class="btn subtle small studio-toggle" id="studioMenuBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="studioPop" title="Studio tools">
+          Studio <span class="studio-caret" aria-hidden="true">▾</span>
+          <span class="studio-badge" id="studioBadge" hidden></span>
+        </button>
+        <div class="studio-pop" id="studioPop" role="menu" hidden>
+          <div class="studio-pop-head">Studio tools</div>
+          <a class="btn subtle small studio-item" id="playbackBtn" href="playback.html" title="Your music Playback">Playback</a>
+          <a class="btn subtle small studio-item" id="vocalEngineBtn" href="vocal-engine.html" title="Convert or clean vocal takes">Vocal Engine</a>
+          <button class="btn subtle small studio-item" id="giftAnyBtn" type="button" title="Send an artist a gift" hidden>Gift an artist</button>
+          <button class="btn subtle small studio-item" id="giftsBtn" type="button" title="Gifts & payouts" hidden>Gifts</button>
+          <button class="btn subtle small studio-item" id="invoicesBtn" type="button" title="Invoices" hidden>Invoices <span class="inv-badge" id="invoicesBadge" hidden>0</span></button>
+          <a class="btn subtle small studio-item" id="transferBtn" href="transfer.html" title="Send large files to other creatives">Transfer files</a>
+          <a class="btn subtle small studio-item" id="contractBtn" href="contract.html" title="Split Sheet">Split Sheet</a>
+          <a class="btn subtle small studio-item" id="membershipBtn" href="subscription.html" title="Lyric Book membership">Plan</a>
+          <a class="btn subtle small studio-item" id="creatorAccessBtn" href="creator-access-admin.html" hidden>Creator Access</a>
+        </div>
+      </div>
       <span class="account-identity">
         <span class="country-flag" id="countryFlag" role="img" hidden></span>
         <span class="who" id="who"></span>
@@ -143,11 +154,11 @@
 
       <aside class="suggest">
         <h3>Suggestions</h3>
-        <p class="sub">Real rhymes &amp; syllable counts — to help your flow, not write for you.</p>
+        <p class="sub">Rhymes and syllable counts for the line you are writing.</p>
 
         <div class="suggest-section">
           <div class="suggest-input">
-            <input id="rhymeWord" placeholder="Type a word…" />
+            <input id="rhymeWord" placeholder="Type a word" />
             <button class="btn small" id="rhymeBtn" type="button">Find</button>
           </div>
           <button class="btn ghost small" id="lastWordBtn" type="button" style="margin-top:8px;width:100%">Rhyme last word I typed</button>
@@ -161,38 +172,37 @@
         </div>
 
         <div class="suggest-section">
-          <div class="label">Rhythm — syllables per line</div>
+          <div class="label">Syllables per line</div>
           <div class="rhythm-box" id="rhythmBox">
             <div class="empty-note" style="padding:6px">Start typing to see your line rhythm.</div>
           </div>
         </div>
 
         <div class="suggest-section ai-panel" id="aiSection">
-          <div class="ai-panel-glow" aria-hidden="true"></div>
           <div class="ai-panel-head">
-            <div class="ai-orb" id="aiOrb" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="ai-orb" id="aiOrb" hidden aria-hidden="true"><span></span><span></span><span></span></div>
             <div class="ai-panel-title">
-              <h4>AI Assistant</h4>
+              <h4>Writing tools</h4>
               <span class="ai-status" id="aiStatus">Ready</span>
             </div>
             <span class="ai-credits-pill" id="aiCreditsBadge" hidden></span>
           </div>
-          <p class="sub ai-panel-sub">Suggestions only — nothing is applied until you copy it in.</p>
+          <p class="sub ai-panel-sub">Copy a suggestion into the lyric when you want to use it.</p>
           <div class="ai-actions">
-            <button class="ai-chip" id="aiImproveBtn" type="button"><span class="ai-chip-icon">✎</span>Improve line</button>
-            <button class="ai-chip" id="aiRhymeBtn" type="button"><span class="ai-chip-icon">♫</span>Rhyme analysis</button>
-            <button class="ai-chip" id="aiIdeasBtn" type="button"><span class="ai-chip-icon">✦</span>Ideas</button>
+            <button class="ai-chip" id="aiImproveBtn" type="button">Improve line</button>
+            <button class="ai-chip" id="aiRhymeBtn" type="button">Rhyme analysis</button>
+            <button class="ai-chip" id="aiIdeasBtn" type="button">Ideas</button>
           </div>
           <div class="ai-ask-row">
-            <input id="aiAskInput" placeholder="Ask AI…" maxlength="2000" />
+            <input id="aiAskInput" placeholder="Ask a question" maxlength="2000" />
             <button class="ai-send" id="aiAskBtn" type="button" aria-label="Ask">➤</button>
           </div>
           <button class="ai-more-toggle" id="aiMoreToggle" type="button" aria-expanded="false">More tools <span>▾</span></button>
           <div class="ai-more" id="aiMore" hidden>
             <div class="ai-actions">
-              <button class="ai-chip" id="aiTitleBtn" type="button"><span class="ai-chip-icon">#</span>Title ideas</button>
-              <button class="ai-chip" id="aiTagBtn" type="button"><span class="ai-chip-icon">◎</span>Genre &amp; mood</button>
-              <button class="ai-chip" id="aiStructureBtn" type="button"><span class="ai-chip-icon">▤</span>Structure</button>
+              <button class="ai-chip" id="aiTitleBtn" type="button">Title ideas</button>
+              <button class="ai-chip" id="aiTagBtn" type="button">Genre and mood</button>
+              <button class="ai-chip" id="aiStructureBtn" type="button">Structure</button>
             </div>
             <label class="ai-more-label">Translate a draft
               <div class="ai-ask-row">
@@ -531,7 +541,7 @@
       });
       // Tapping an action or clicking outside closes the menu.
       actions.addEventListener("click", function (e) {
-        if (e.target.closest("#acctMenu")) return;
+        if (e.target.closest("#acctMenu") || e.target.closest("#studioMenuBtn")) return;
         if (e.target.closest("a, button")) close();
       });
       document.addEventListener("click", function (e) {
@@ -539,10 +549,61 @@
         if (!actions.contains(e.target) && !toggle.contains(e.target)) close();
       });
       document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
-      var compactHeader = window.matchMedia("(max-width: 860px), (min-width: 861px) and (max-width: 1100px) and (orientation: portrait)");
+      var compactHeader = window.matchMedia("(max-width: 1100px)");
       function onViewportChange() { if (!compactHeader.matches) close(); }
       window.addEventListener("resize", onViewportChange);
       window.addEventListener("orientationchange", onViewportChange);
+    })();
+    (function () {
+      var menu = document.getElementById("studioMenu");
+      var toggle = document.getElementById("studioMenuBtn");
+      var pop = document.getElementById("studioPop");
+      var badge = document.getElementById("studioBadge");
+      var invoiceBadge = document.getElementById("invoicesBadge");
+      if (!menu || !toggle || !pop) return;
+      var compactHeader = window.matchMedia("(max-width: 1100px)");
+      function setStudioMenu(open) {
+        if (compactHeader.matches) {
+          pop.hidden = false;
+          toggle.setAttribute("aria-expanded", "false");
+          menu.classList.remove("open");
+          return;
+        }
+        pop.hidden = !open;
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        menu.classList.toggle("open", open);
+      }
+      function syncStudioBadge() {
+        if (!badge || !invoiceBadge) return;
+        var show = !invoiceBadge.hidden && invoiceBadge.textContent.trim() !== "" && invoiceBadge.textContent.trim() !== "0";
+        badge.hidden = !show;
+        badge.textContent = show ? invoiceBadge.textContent.trim() : "";
+      }
+      toggle.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (compactHeader.matches) return;
+        setStudioMenu(pop.hidden);
+      });
+      pop.addEventListener("click", function (e) {
+        if (compactHeader.matches) return;
+        if (e.target.closest("a, button")) setStudioMenu(false);
+      });
+      document.addEventListener("click", function (e) {
+        if (compactHeader.matches) return;
+        if (!menu.contains(e.target)) setStudioMenu(false);
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") setStudioMenu(false);
+      });
+      if (invoiceBadge) {
+        new MutationObserver(syncStudioBadge).observe(invoiceBadge, { attributes: true, childList: true, characterData: true, subtree: true });
+        syncStudioBadge();
+      }
+      function onViewportChange() { setStudioMenu(false); }
+      window.addEventListener("resize", onViewportChange);
+      window.addEventListener("orientationchange", onViewportChange);
+      if (compactHeader.addEventListener) compactHeader.addEventListener("change", onViewportChange);
+      setStudioMenu(false);
     })();
   </script>
 </body>

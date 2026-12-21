@@ -7,7 +7,13 @@
  * Lyric Book is completely unaffected.
  */
 (function () {
-  if (!window.LB || !window.LB.isAuthed()) return;
+  if (!window.LB) return;
+  window.LB.ready().then((signedIn) => {
+    if (signedIn) startGifts();
+  });
+  return;
+
+  function startGifts() {
 
   const els = {
     giftsBtn: document.getElementById("giftsBtn"),
@@ -998,5 +1004,6 @@
     document.body.appendChild(t);
     requestAnimationFrame(() => t.classList.add("show"));
     setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); }, 3200);
+  }
   }
 })();

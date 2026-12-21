@@ -50,11 +50,20 @@ export function verifyToken(token) {
   return jwt.verify(token, JWT_SECRET);
 }
 
-function extractToken(req) {
+export function extractToken(req) {
   const header = req.headers["authorization"] || "";
   if (header.startsWith("Bearer ")) return header.slice(7).trim();
   if (req.cookies && req.cookies[COOKIE_NAME]) return req.cookies[COOKIE_NAME];
   return null;
+}
+
+export function cookieTokenFromHeader(cookieHeader) {
+  const parts = String(cookieHeader || "").split(";");
+  for (const part of parts) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === COOKIE_NAME) return decodeURIComponent(rest.join("=") || "");
+  }
+  return "";
 }
 
 const ACCESS_EXEMPT_PATHS = new Set([
@@ -67,7 +76,8 @@ const ACCESS_EXEMPT_PATHS = new Set([
   "/api/admin/creator-access/status",
   "/api/admin/creator-access/campaigns",
   "/api/admin/creator-access/invites",
-  "/api/admin/creator-access/activity"
+  "/api/admin/creator-access/activity",
+  "/api/admin/creator-access/analytics"
 ]);
 
 export async function requireAuth(req, res, next) {

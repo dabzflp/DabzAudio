@@ -493,11 +493,13 @@
 
   updatePitchLabel();
   updateMode();
-  if (!window.LB.isAuthed()) {
-    location.assign("login.html");
-    return;
-  }
-  loadCredits();
-  loadVoices();
-  loadGenerations();
+  window.LB.ready().then((signedIn) => {
+    if (!signedIn) {
+      location.assign("login.html");
+      return;
+    }
+    loadCredits();
+    loadVoices();
+    loadGenerations();
+  });
 })();

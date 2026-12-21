@@ -648,11 +648,13 @@ async function postToOpenKeyScan(wavBlob, wavFileName) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), KEY_ANALYZE_TIMEOUT_MS);
   try {
-    return await fetch('/api/key/analyze', {
+    const response = await fetch('/api/key/analyze', {
       method: 'POST',
       body: formData,
       signal: controller.signal,
     });
+    if (response.ok && window.DabzAnalytics) window.DabzAnalytics.track('key_scan');
+    return response;
   } finally {
     clearTimeout(timer);
   }

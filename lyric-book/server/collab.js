@@ -18,7 +18,7 @@ import * as awarenessProtocol from "y-protocols/awareness.js";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 
-import { verifyToken } from "./auth.js";
+import { verifyToken, cookieTokenFromHeader } from "./auth.js";
 import { getLyricAccess, displayNameForUser } from "./access.js";
 import { pool } from "./db.js";
 
@@ -253,7 +253,7 @@ export function initCollab(httpServer, isAllowedOrigin) {
 
   // JWT auth middleware
   io.use(async (socket, next) => {
-    const token = socket.handshake.auth.token;
+    const token = socket.handshake.auth.token || cookieTokenFromHeader(socket.handshake.headers?.cookie);
     if (!token) return next(new Error("auth_required"));
     try {
       const payload = verifyToken(token);

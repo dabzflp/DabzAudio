@@ -12,7 +12,10 @@ const PLATFORMS = [
   { key: "soundcloud", label: "SoundCloud" },
   { key: "audiomack", label: "Audiomack" },
   { key: "boomplay", label: "Boomplay" },
-  { key: "bandcamp", label: "Bandcamp" }
+  { key: "bandcamp", label: "Bandcamp" },
+  { key: "loc", label: "Library of Congress" },
+  { key: "archive", label: "Internet Archive" },
+  { key: "commons", label: "Wikimedia Commons" }
 ];
 
 const ICONS = {
@@ -26,7 +29,10 @@ const ICONS = {
   soundcloud: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#FF5500"/><path fill="#fff" d="M7.2 16.2h8.8a2.5 2.5 0 0 0 .4-5 4 4 0 0 0-7.7-1.1 3 3 0 0 0-1.5 6.1z"/></svg>`,
   audiomack: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#FFA200"/><path d="M6 14.5v-3M9.5 16.5V8M13 17.5V6.5M16.5 16.5V8M20 14.5v-3" fill="none" stroke="#1a1207" stroke-width="1.7" stroke-linecap="round"/></svg>`,
   boomplay: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#E10600"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#fff" stroke-width="1.3"/><path fill="#fff" d="M10.4 9v6l5.2-3-5.2-3z"/></svg>`,
-  bandcamp: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1DA0C3"/><path fill="#fff" d="M8.2 16.6 10.6 7.2h2.2l-2.4 9.4H8.2zm4.4 0 2.3-9.4h2.2l-2.3 9.4h-2.2z"/></svg>`
+  bandcamp: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1DA0C3"/><path fill="#fff" d="M8.2 16.6 10.6 7.2h2.2l-2.4 9.4H8.2zm4.4 0 2.3-9.4h2.2l-2.3 9.4h-2.2z"/></svg>`,
+  loc: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1f4e79"/><path fill="#fff" d="M7 7.5h10v1.6H7zm0 3.4h10v1.6H7zm0 3.4h7v1.6H7z"/></svg>`,
+  archive: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#111"/><path fill="#fff" d="M6.5 8.2h11v1.5h-11zm1.2 2.6h8.6V18H7.7z"/></svg>`,
+  commons: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#069"/><path fill="#fff" d="M8.2 8.4h7.6v1.5H8.2zm0 3.1h7.6v1.5H8.2zm0 3.1h5.2v1.5H8.2z"/></svg>`
 };
 
 const KIND_LABELS = { single: "Single", ep: "EP", album: "Album" };
@@ -41,11 +47,11 @@ function isAlbum(post) {
   );
 }
 
-function shareUrl(id) {
+function shareUrl(id, featured) {
   const url = new URL("card.html", window.location.href);
   url.search = "";
   url.hash = "";
-  url.searchParams.set("id", String(id));
+  url.searchParams.set(featured ? "featured" : "id", String(id));
   return url.href;
 }
 
@@ -77,13 +83,15 @@ function compactCount(value) {
 const VIEW_GAP_MS = 30 * 60 * 1000;
 
 async function rememberView(post, renderStats) {
-  const mark = `dabz_view_${post.id}`;
+  const featured = Boolean(post.featured || post.card?.featured);
+  const mark = featured ? `dabz_view_featured_${post.id}` : `dabz_view_${post.id}`;
   try {
     const last = Number(localStorage.getItem(mark) || 0);
     if (last && Date.now() - last < VIEW_GAP_MS) return;
   } catch { /* the server still decides */ }
   try {
-    const res = await fetch(`${apiBase()}/api/posts/${encodeURIComponent(post.id)}/view`, {
+    const path = featured ? "featured" : "posts";
+    const res = await fetch(`${apiBase()}/api/${path}/${encodeURIComponent(post.id)}/view`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ client_key: viewerKey() })
@@ -127,7 +135,7 @@ function mount(post, options = {}) {
   cover.className = "album-cover";
   cover.alt = `${post.title} cover`;
   cover.loading = "lazy";
-  cover.src = post.image_url;
+  cover.src = /^https:\/\//i.test(String(post.image_url || "")) ? post.image_url : "";
   media.append(cover);
   const kind = document.createElement("span");
   kind.className = "album-kind";
@@ -153,8 +161,20 @@ function mount(post, options = {}) {
 
   const byline = document.createElement("p");
   byline.className = "album-byline";
-  const when = ago(post.created_at);
-  byline.textContent = when ? `${post.author} · ${when}` : post.author;
+  const featured = Boolean(post.featured || post.card?.featured);
+  if (featured) {
+    const year = post.year || post.card?.year;
+    const license = post.card?.license || "";
+    const publicDomain = license === "Public domain" || (!license && Number(year) > 0 && Number(year) <= 1925);
+    if (publicDomain) {
+      byline.textContent = year ? `${post.author} · ${year} · Public domain` : `${post.author} · Public domain`;
+    } else {
+      byline.textContent = year ? `${post.author} · ${year}` : post.author;
+    }
+  } else {
+    const when = ago(post.created_at);
+    byline.textContent = when ? `${post.author} · ${when}` : post.author;
+  }
   copy.append(byline);
 
   const views = document.createElement("p");
@@ -199,14 +219,18 @@ function mount(post, options = {}) {
   share.setAttribute("aria-label", "Copy public link");
   share.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 4.5v2h3.1L9.8 13.8l1.4 1.4L18.5 8v3.1h2V4.5H14z"/><path fill="currentColor" d="M19 19H6.5V6.5H11v-2H6.5A1.5 1.5 0 0 0 5 6v13a1.5 1.5 0 0 0 1.5 1.5H19A1.5 1.5 0 0 0 20.5 19v-4.5h-2V19z"/></svg>`;
   share.addEventListener("click", async () => {
-    const url = shareUrl(post.id);
+    const url = shareUrl(post.id, featured);
+    share.classList.add("copied");
     try {
       await navigator.clipboard.writeText(url);
       share.setAttribute("aria-label", "Link copied");
     } catch {
       share.setAttribute("aria-label", url);
     }
-    setTimeout(() => share.setAttribute("aria-label", "Copy public link"), 1800);
+    setTimeout(() => {
+      share.classList.remove("copied");
+      share.setAttribute("aria-label", "Copy public link");
+    }, 1800);
   });
   row.append(share);
   card.append(row);

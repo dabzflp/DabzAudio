@@ -7,7 +7,13 @@
  * dormant if the user isn't signed in, so the rest of the app is unaffected.
  */
 (function () {
-  if (!window.LB || !window.LB.isAuthed()) return;
+  if (!window.LB) return;
+  window.LB.ready().then((signedIn) => {
+    if (signedIn) startInvoices();
+  });
+  return;
+
+  function startInvoices() {
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -437,5 +443,6 @@
       applyCounts(data);
       renderList();
     } catch { /* ignore */ }
+  }
   }
 })();

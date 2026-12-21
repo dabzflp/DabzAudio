@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="css/creator-access-admin.css" />
   <link rel="icon" type="image/png" href="../assets/img/dabzaudiobck.png" />
   <script src="js/config.js"></script>
+  <script src="../assets/js/analytics.js"></script>
   <script src="js/api.js"></script>
 </head>
 <body class="creator-dashboard dabz-lite">
@@ -36,6 +37,7 @@
       <p class="sidebar-label">CAMPAIGN MANAGEMENT</p>
       <nav class="dashboard-nav">
         <a class="dashboard-nav-link active" href="#overview"><span aria-hidden="true">▦</span> Overview</a>
+        <a class="dashboard-nav-link" href="#analytics"><span aria-hidden="true">▣</span> Analytics</a>
         <a class="dashboard-nav-link" href="#invite-tools"><span aria-hidden="true">＋</span> Create invitations</a>
         <a class="dashboard-nav-link" href="#updates"><span aria-hidden="true">✦</span> Updates</a>
         <a class="dashboard-nav-link" href="#hub"><span aria-hidden="true">✎</span> Community Hub</a>
@@ -98,6 +100,63 @@
             <p class="health-footnote">These counts are unique invitations, not total event occurrences.</p>
           </section>
         </div>
+
+        <section class="dashboard-section" id="analytics" aria-labelledby="analyticsTitle">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">DABZAUDIO</p>
+              <h2 id="analyticsTitle">Analytics</h2>
+              <p class="panel-description">User counts, page views, clicks, and product activity across DabzAudio.</p>
+            </div>
+            <div class="analytics-range" role="group" aria-label="Analytics range">
+              <button class="button button-secondary analytics-range-btn" type="button" data-range="7d">7 days</button>
+              <button class="button button-secondary analytics-range-btn is-active" type="button" data-range="30d">30 days</button>
+              <button class="button button-secondary analytics-range-btn" type="button" data-range="all">All time</button>
+            </div>
+          </div>
+          <section class="metric-grid analytics-metric-grid" id="analyticsSummary" aria-label="Analytics summary"></section>
+          <div class="insights-grid analytics-chart-grid">
+            <section class="dashboard-panel" aria-labelledby="analyticsUsersTitle">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">USERS</p>
+                  <h2 id="analyticsUsersTitle">New and active users</h2>
+                </div>
+              </div>
+              <div class="analytics-chart" id="analyticsUsersChart"></div>
+            </section>
+            <section class="dashboard-panel" aria-labelledby="analyticsViewsTitle">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">VISITS</p>
+                  <h2 id="analyticsViewsTitle">Page views by product</h2>
+                </div>
+              </div>
+              <div class="analytics-chart" id="analyticsViewsChart"></div>
+            </section>
+          </div>
+          <div class="insights-grid analytics-chart-grid">
+            <section class="dashboard-panel" aria-labelledby="analyticsActionsTitle">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">ACTIVITY</p>
+                  <h2 id="analyticsActionsTitle">Product actions</h2>
+                </div>
+              </div>
+              <div class="analytics-bars" id="analyticsActionsChart"></div>
+            </section>
+            <section class="dashboard-panel" aria-labelledby="analyticsClicksTitle">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">CLICKS</p>
+                  <h2 id="analyticsClicksTitle">Clicks and plays</h2>
+                </div>
+              </div>
+              <div class="analytics-bars" id="analyticsClicksChart"></div>
+            </section>
+          </div>
+          <p class="tracking-note" id="analyticsStatus">Visit and click history starts when the analytics beacon is live. Stored user and product counts cover earlier days.</p>
+        </section>
 
         <section class="dashboard-section" id="invite-tools" aria-labelledby="inviteToolsTitle">
           <div class="section-heading">

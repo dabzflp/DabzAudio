@@ -8,7 +8,13 @@
  * rest of the Lyric Book is completely unaffected if this script fails to load.
  */
 (function () {
-  if (!window.LB || !window.LB.isAuthed()) return;
+  if (!window.LB) return;
+  window.LB.ready().then((signedIn) => {
+    if (signedIn) startAssistant();
+  });
+  return;
+
+  function startAssistant() {
 
   const body = document.getElementById("bodyInput");
   let currentLyricId = window.LBApp && window.LBApp.getCurrentLyricId();
@@ -36,7 +42,7 @@
     if (!creditBadges.length || knownBalance == null) return;
     const total = Number(knownBalance.total || 0);
     const label = total > 0
-      ? `${total} credit${total === 1 ? "" : "s"} · 1/use`
+      ? `${total} credit${total === 1 ? "" : "s"}`
       : (hasMonthlyAllowance ? "0 credits" : "Subscribe for AI credits");
     creditBadges.forEach((el) => {
       el.textContent = label;
@@ -292,7 +298,7 @@
       ? `<div class="ai-notes">${notes.map((n) => `&gt; ${esc(n)}`).join("<br>")}</div>`
       : "";
     resultsEl.innerHTML = suggestions + notesHtml || '<div class="empty-note">No suggestions returned.</div>';
-    resultsEl.style.display = "block";
+    resultsEl.style.display = "flex";
     resultsEl.querySelectorAll(".ai-speak-button").forEach((button) => {
       const suggestion = (data.suggestions || [])[Number(button.dataset.speechIndex)];
       button.addEventListener("click", () => playSpeech(button, suggestion?.text, speechLanguage, resultsEl));
@@ -545,6 +551,7 @@
       setSearchMsg("");
       document.dispatchEvent(new CustomEvent("lb-search-results", { detail: { ids: null } }));
     });
+  }
   }
 })();
 

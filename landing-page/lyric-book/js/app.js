@@ -10,11 +10,6 @@
     }
   })();
 
-  if (!window.LB.isAuthed()) {
-    location.replace("login.html");
-    return;
-  }
-
   const els = {
     who: document.getElementById("who"),
     creatorAccessBtn: document.getElementById("creatorAccessBtn"),
@@ -92,7 +87,13 @@
     if (collabPendingId != null) openCollab(collabPendingId);
   });
 
-  init();
+  window.LB.ready().then((signedIn) => {
+    if (!signedIn) {
+      location.replace("login.html");
+      return;
+    }
+    init();
+  });
 
   async function init() {
     try {
@@ -792,9 +793,11 @@
       const div = document.createElement("div");
       div.className = "rhythm-line";
       const s = document.createElement("span");
+      s.className = "rhythm-text";
       s.textContent = r.line;
+      s.title = r.line;
       const b = document.createElement("b");
-      b.textContent = r.n + (r.n === 1 ? " syl" : " syl");
+      b.textContent = r.n === 1 ? "1 syllable" : r.n + " syllables";
       div.appendChild(s);
       div.appendChild(b);
       els.rhythmBox.appendChild(div);

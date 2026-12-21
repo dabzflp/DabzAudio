@@ -22,7 +22,13 @@
 
   function run() {
     const badges = document.querySelectorAll("[data-user-badge]");
-    if (!badges.length || !window.LB || !window.LB.isAuthed()) return;
+    if (!badges.length || !window.LB) return;
+    window.LB.ready().then((signedIn) => {
+      if (signedIn) paintBadges(badges);
+    });
+  }
+
+  function paintBadges(badges) {
     try {
       const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) || "null");
       if (cached) badges.forEach((b) => paint(b, cached));

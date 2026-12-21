@@ -9,11 +9,13 @@
 const API_BASE = typeof window !== "undefined" && window.API_BASE ? window.API_BASE : "";
 
 const CATEGORIES = ["General","Mixing","Mastering","DAWs","Errors","Plugins","Hardware","Recording","Business"];
+const ALBUM_GENRES = ["Hip-Hop","R&B","Pop","Afrobeats","Dance","Electronic","Rock","Alternative","Country","Jazz","Soul","Gospel","Latin","Reggae","Classical","Folk","Blues","Metal","Soundtrack","Other"];
 
 let currentTab = "forum";
 const layoutEl = document.querySelector(".layout");
 let currentCategory = "";
 let albumFeed = false;
+let albumGenre = "";
 let albumSeed = "";
 let searchTerm = "";
 const limit = 10;
@@ -58,6 +60,7 @@ function renderCategories(){
 
   addChip("All", !albumFeed && currentCategory === "", () => {
     albumFeed = false;
+    albumGenre = "";
     currentCategory = "";
     offset = 0;
     el("feedTitle").textContent = currentTab === "blog" ? "Blog" : "Forum";
@@ -66,8 +69,9 @@ function renderCategories(){
   });
 
   if (currentTab === "forum") {
-    addChip("Album cards", albumFeed, () => {
+    addChip("Album cards", albumFeed && !albumGenre, () => {
       albumFeed = true;
+      albumGenre = "";
       currentCategory = "";
       offset = 0;
       freshAlbumSeed();
@@ -77,15 +81,46 @@ function renderCategories(){
     });
   }
 
+  if (currentTab === "forum" && albumFeed) {
+    ALBUM_GENRES.forEach(genre => {
+      addChip(genre, albumGenre === genre, () => {
+        albumFeed = true;
+        albumGenre = albumGenre === genre ? "" : genre;
+        currentCategory = "";
+        offset = 0;
+        el("feedTitle").textContent = "Album cards";
+        renderCategories();
+        loadPosts();
+      });
+    });
+    return;
+  }
+
   CATEGORIES.forEach(cat => {
     addChip(cat, !albumFeed && currentCategory === cat, () => {
       albumFeed = false;
+      albumGenre = "";
       currentCategory = cat;
       offset = 0;
       el("feedTitle").textContent = currentTab === "blog" ? "Blog" : "Forum";
       renderCategories();
       loadPosts();
     });
+  });
+}
+
+function fillGenreSelect(){
+  const select = el("albumGenre");
+  if (!select || select.options.length) return;
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Choose a genre";
+  select.appendChild(placeholder);
+  ALBUM_GENRES.forEach(genre => {
+    const o = document.createElement("option");
+    o.value = genre;
+    o.textContent = genre;
+    select.appendChild(o);
   });
 }
 
@@ -115,7 +150,10 @@ async function createForumPost(){
     body: JSON.stringify({ type, category, title, content, author })
   });
 
-  if(!res.ok) return alert("Could not publish. Check server logs.");
+  if(!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    return alert(data.error || "Could not publish. Check server logs.");
+  }
 
   el("postTitle").value = "";
   el("postContent").value = "";
@@ -138,7 +176,10 @@ async function addComment(postId, textarea, parentId){
     body: JSON.stringify({ post_id: postId, content, author, parent_id: parentId || null })
   });
 
-  if(!res.ok) return alert("Could not reply. Check server logs.");
+  if(!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    return alert(data.error || "Could not reply. Check server logs.");
+  }
 
   textarea.value = "";
   const panel = document.querySelector(`[data-thread-panel="${postId}"]`);
@@ -316,6 +357,7 @@ async function loadPosts(){
   if(currentCategory && !forumAlbums) params.set("category", currentCategory);
   if(forumAlbums) params.set("card", "1");
   else if(forumQuestions && !query) params.set("card", "0");
+  if(forumAlbums && albumGenre) params.set("genre", albumGenre);
   if(query) params.set("q", query);
   if (window.HubAlbum && HubAlbum.viewerKey) params.set("viewer", HubAlbum.viewerKey());
   if (forumAlbums && !query) {
@@ -341,6 +383,15 @@ async function loadPosts(){
     return title.includes(needle) || name.includes(needle);
   });
 
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "No posts yet.";
+    container.appendChild(empty);
+    el("pageInfo").textContent = "Showing 0";
+    return;
+  }
+
   filtered.forEach(p => {
     const card = document.createElement("div");
     const album = window.HubAlbum && HubAlbum.isAlbum(p);
@@ -355,17 +406,17 @@ async function loadPosts(){
         <span>${fmt(p.created_at)}</span>
       </div>
       <h3>${escapeHtml(p.title)}</h3>
-      ${p.image_url ? `<div class="hero"><img src="${encodeURI(p.image_url)}" alt="" loading="lazy" /></div>` : ""}
       <p>${p.type === "blog" ? renderContentWithLinks(p.content) : escapeHtml(p.content).replace(/\n/g,"<br>")}</p>`;
 
     card.innerHTML = album ? body : `${body}
       <div class="replyBox">
-        <textarea class="input" rows="2" placeholder="Reply… (timestamped)"></textarea>
+        <textarea class="input" rows="2" maxlength="2000" placeholder="Reply… (timestamped)"></textarea>
         <button class="btn" data-reply="${p.id}">Reply</button>
       </div>
       <div class="comments" data-comments="${p.id}"></div>`;
 
     if (album) card.querySelector(`[data-album="${p.id}"]`).append(HubAlbum.mount(p));
+    else appendSafeImage(card, p.image_url);
     container.appendChild(card);
 
     if (!album) {
@@ -377,6 +428,31 @@ async function loadPosts(){
   });
 
   el("pageInfo").textContent = `Showing ${offset + 1}–${offset + filtered.length}`;
+}
+
+function safeHttpsUrl(value){
+  try {
+    const url = new URL(String(value || "").trim());
+    if (url.protocol !== "https:" || url.username || url.password) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
+function appendSafeImage(card, imageUrl){
+  const src = safeHttpsUrl(imageUrl);
+  if (!src) return;
+  const hero = document.createElement("div");
+  hero.className = "hero";
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  img.loading = "lazy";
+  hero.appendChild(img);
+  const heading = card.querySelector("h3");
+  if (heading) heading.after(hero);
+  else card.appendChild(hero);
 }
 
 function escapeHtml(s){
@@ -451,6 +527,10 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => setActiveTab(b.
 el("publishBtn").onclick = createForumPost;
 el("publishAlbumBtn").onclick = createAlbumCard;
 el("albumUpload").onclick = uploadAlbumCover;
+el("albumImageFile").addEventListener("change", syncAlbumFileName);
+el("albumFields").querySelectorAll("[data-listen]").forEach((input) => {
+  input.addEventListener("input", scheduleListenCheck);
+});
 el("modeQuestion").onclick = () => setComposerMode("question");
 el("modeAlbum").onclick = () => setComposerMode("album");
 el("refreshBtn").onclick = () => {
@@ -470,6 +550,7 @@ el("prevBtn").onclick = () => { offset = Math.max(0, offset - limit); loadPosts(
 el("nextBtn").onclick = () => { offset += limit; loadPosts(); };
 
 fillCategorySelect();
+fillGenreSelect();
 setActiveTab("forum");
 syncComposer();
 window.matchMedia("(max-width: 920px)").addEventListener("change", syncComposer);
@@ -518,14 +599,116 @@ function albumLinks() {
   };
 }
 
-function setAlbumStatus(message) {
-  el("albumStatus").textContent = message;
+let listenCheckTimer = 0;
+let listenCheckSeq = 0;
+
+function listenStatusEl(key) {
+  return document.querySelector(`[data-listen-status="${key}"]`);
+}
+
+function setListenCheck(key, state, message) {
+  const node = listenStatusEl(key);
+  if (!node) return;
+  node.className = `listen-check${state ? ` ${state}` : ""}`;
+  node.textContent = message || "";
+}
+
+function clearListenChecks() {
+  for (const node of document.querySelectorAll("[data-listen-status]")) {
+    node.className = "listen-check";
+    node.textContent = "";
+  }
+}
+
+function filledListenLinks() {
+  const links = albumLinks();
+  return Object.fromEntries(Object.entries(links).filter(([, value]) => value));
+}
+
+async function checkListenLinks() {
+  const links = filledListenLinks();
+  const keys = Object.keys(links);
+  for (const input of document.querySelectorAll("[data-listen]")) {
+    const key = input.dataset.listen;
+    if (!links[key]) setListenCheck(key, "", "");
+    else setListenCheck(key, "wait", "Checking…");
+  }
+  if (!keys.length) return;
+  const seq = ++listenCheckSeq;
+  try {
+    const res = await fetch(`${API_BASE}/api/forum/listen-check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ links })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (seq !== listenCheckSeq) return;
+    if (!res.ok) {
+      for (const key of keys) setListenCheck(key, "bad", data.error || "Could not check this link.");
+      return;
+    }
+    const byKey = new Map((data.results || []).map((result) => [result.key, result]));
+    let live = 0;
+    for (const key of keys) {
+      const result = byKey.get(key);
+      if (result && result.ok) {
+        live += 1;
+        setListenCheck(key, "live", "Live");
+      } else {
+        setListenCheck(key, "bad", (result && result.error) || "Not found");
+      }
+    }
+    if (live) setAlbumStatus("A listen link is live. You can post this card.");
+    else setAlbumStatus("None of the listen links could be confirmed yet.");
+  } catch (err) {
+    console.error(err);
+    if (seq !== listenCheckSeq) return;
+    for (const key of keys) setListenCheck(key, "bad", "Could not check this link.");
+  }
+}
+
+function scheduleListenCheck() {
+  clearTimeout(listenCheckTimer);
+  listenCheckTimer = setTimeout(checkListenLinks, 700);
+}
+
+function setAlbumStatus(message, existingId) {
+  const status = el("albumStatus");
+  status.textContent = message;
+  if (!existingId) return;
+  status.append(" ");
+  const link = document.createElement("a");
+  link.href = `card.html?id=${existingId}`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Open the existing card";
+  status.append(link);
+}
+
+function syncAlbumFileName() {
+  const file = el("albumImageFile").files[0];
+  el("albumImageFileName").textContent = file ? file.name : "No file chosen";
+}
+
+let uploadedCover = { key: "", url: "" };
+let coverUploadBusy = false;
+
+function coverFileKey(file) {
+  return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
 async function uploadAlbumCover() {
   const file = el("albumImageFile").files[0];
   if (!file) return setAlbumStatus("Choose a cover image.");
   if (file.size > 6 * 1024 * 1024) return setAlbumStatus("Cover must be 6 MB or smaller.");
+  const key = coverFileKey(file);
+  if (uploadedCover.key === key && uploadedCover.url && el("albumImage").value.trim() === uploadedCover.url) {
+    return setAlbumStatus("Cover ready.");
+  }
+  if (coverUploadBusy) return;
+  const button = el("albumUpload");
+  coverUploadBusy = true;
+  button.disabled = true;
   setAlbumStatus("Uploading cover…");
   try {
     const image_base64 = await new Promise((resolve, reject) => {
@@ -541,11 +724,15 @@ async function uploadAlbumCover() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return setAlbumStatus(data.error || "Cover upload failed.");
-    el("albumImage").value = data.url || "";
+    uploadedCover = { key, url: data.url || "" };
+    el("albumImage").value = uploadedCover.url;
     setAlbumStatus("Cover ready.");
   } catch (err) {
     console.error(err);
     setAlbumStatus("Cover upload failed.");
+  } finally {
+    coverUploadBusy = false;
+    button.disabled = false;
   }
 }
 
@@ -554,9 +741,15 @@ async function createAlbumCard() {
   const author = el("albumArtist").value.trim();
   const content = el("albumNote").value.trim();
   const image_url = el("albumImage").value.trim();
+  const genre = el("albumGenre").value;
   if (!title || !author || !content) return setAlbumStatus("Add a title, artist, and a short note.");
+  if (!genre) return setAlbumStatus("Choose a genre.");
   if (!image_url) return setAlbumStatus("Add a cover image.");
-  setAlbumStatus("Posting album card…");
+  if (!Object.keys(filledListenLinks()).length) return setAlbumStatus("Add at least one listen link.");
+  const button = el("publishAlbumBtn");
+  if (button.disabled) return;
+  button.disabled = true;
+  setAlbumStatus("Checking listen links…");
   try {
     const res = await fetch(`${API_BASE}/api/posts`, {
       method: "POST",
@@ -568,23 +761,30 @@ async function createAlbumCard() {
         content,
         author,
         image_url,
-        card: { kind: el("albumKind").value, links: albumLinks() }
+        card: { kind: el("albumKind").value, genre, links: albumLinks() }
       })
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return setAlbumStatus(data.error || "Could not post the album card.");
+    if (!res.ok) return setAlbumStatus(data.error || "Could not post the album card.", data.existing_id);
     el("albumTitle").value = "";
+    el("albumGenre").value = "";
     el("albumNote").value = "";
     el("albumImage").value = "";
     el("albumImageFile").value = "";
+    uploadedCover = { key: "", url: "" };
+    syncAlbumFileName();
     for (const input of el("albumFields").querySelectorAll(".listen-fields input")) input.value = "";
+    clearListenChecks();
     setAlbumStatus("Posted to the forum.");
     albumFeed = true;
+    albumGenre = genre;
     currentCategory = "";
     freshAlbumSeed();
     setActiveTab("forum");
   } catch (err) {
     console.error(err);
     setAlbumStatus("Could not post the album card.");
+  } finally {
+    button.disabled = false;
   }
 }

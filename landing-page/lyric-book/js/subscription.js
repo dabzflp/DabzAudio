@@ -212,7 +212,7 @@
   }
 
   async function load() {
-    if (!window.LB.isAuthed()) { location.replace("login.html"); return; }
+    if (!(await window.LB.ready())) { location.replace("login.html"); return; }
     try {
       const checkout = new URLSearchParams(location.search);
       if (checkout.get("checkout") === "paystack" && checkout.get("reference")) {

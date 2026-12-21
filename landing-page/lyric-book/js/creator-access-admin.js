@@ -109,6 +109,7 @@
   };
   let latestActivity = null;
   let latestMarketing = null;
+  let analyticsRange = "30d";
   let marketingPreviewUrl = "";
   let activeCampaignPollTimer = null;
   let activeMarketingPollTimer = null;
@@ -119,6 +120,7 @@
       dashboardContent.hidden = false;
       loadActivity();
       loadMarketingSummary();
+      loadAnalytics();
       const pendingCampaignId = getSavedActiveCampaignId();
       if (pendingCampaignId) {
         resumeCampaignPolling(pendingCampaignId);
@@ -264,6 +266,16 @@
   refreshActivityButton.addEventListener("click", () => {
     loadActivity();
     loadMarketingSummary();
+    loadAnalytics();
+  });
+  document.querySelectorAll(".analytics-range-btn").forEach((button) => {
+    button.addEventListener("click", () => {
+      analyticsRange = button.dataset.range || "30d";
+      document.querySelectorAll(".analytics-range-btn").forEach((item) => {
+        item.classList.toggle("is-active", item === button);
+      });
+      loadAnalytics();
+    });
   });
   activitySearch.addEventListener("input", renderActivityRows);
   activityFilter.addEventListener("change", renderActivityRows);
@@ -1277,6 +1289,119 @@
       setHubStatus("ok", "Image uploaded. The URL is set.");
     } catch (error) {
       setHubStatus("err", "Could not reach the Community Hub.");
+    }
+  }
+
+  async function loadAnalytics() {
+    const status = document.getElementById("analyticsStatus");
+    if (!status) return;
+    status.textContent = "Loading analytics…";
+    try {
+      const data = await window.LB.apiFetch("/api/admin/creator-access/analytics?range=" + encodeURIComponent(analyticsRange));
+      renderAnalytics(data);
+      status.textContent = "Visit and click history starts when the analytics beacon is live. Stored user and product counts cover earlier days.";
+    } catch (error) {
+      status.textContent = error.message || "Could not load DabzAudio analytics.";
+    }
+  }
+
+  function renderAnalytics(data) {
+    const summary = document.getElementById("analyticsSummary");
+    const cards = [
+      { label: "Total users", value: data.cards?.totalUsers, note: "All Lyric Book accounts" },
+      { label: "New users", value: data.cards?.newUsers, note: "Joined in this range" },
+      { label: "Active users", value: data.cards?.activeUsers, note: "Signed in during this range" },
+      { label: "Page views", value: data.cards?.pageViews, note: "First-party visits" },
+      { label: "Clicks", value: data.cards?.clicks, note: "Clicks, likes, views, and plays" }
+    ];
+    summary.replaceChildren();
+    for (const card of cards) {
+      const article = document.createElement("article");
+      article.className = "metric-card";
+      const copy = document.createElement("div");
+      copy.className = "metric-copy";
+      const label = document.createElement("span");
+      label.className = "metric-label";
+      label.textContent = card.label;
+      const value = document.createElement("strong");
+      value.className = "metric-value";
+      value.textContent = Number(card.value || 0).toLocaleString();
+      const note = document.createElement("span");
+      note.className = "metric-note";
+      note.textContent = card.note;
+      copy.append(label, value, note);
+      article.append(copy);
+      summary.append(article);
+    }
+
+    renderLineChart(document.getElementById("analyticsUsersChart"), [
+      { label: "New users", color: "#ff9a3c", points: data.users?.newUsers || [] },
+      { label: "Active users", color: "#5b9cff", points: data.users?.activeUsers || [] }
+    ]);
+    renderLineChart(document.getElementById("analyticsViewsChart"), [
+      { label: "Site", color: "#ff9a3c", points: data.pageViews?.site || [] },
+      { label: "Lyric Book", color: "#5b9cff", points: data.pageViews?.lyric_book || [] },
+      { label: "Community Hub", color: "#35bd78", points: data.pageViews?.hub || [] },
+      { label: "Key Scan", color: "#a986ff", points: data.pageViews?.key_scan || [] }
+    ]);
+    renderBarChart(document.getElementById("analyticsActionsChart"), data.actions || []);
+    renderBarChart(document.getElementById("analyticsClicksChart"), data.clickBreakdown || []);
+  }
+
+  function renderLineChart(container, series) {
+    if (!container) return;
+    const width = 560;
+    const height = 180;
+    const pad = 18;
+    const days = Math.max(...series.map((item) => item.points.length), 1);
+    const max = Math.max(1, ...series.flatMap((item) => item.points.map((point) => Number(point.value || 0))));
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("role", "img");
+    for (const item of series) {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      const coords = item.points.map((point, index) => {
+        const x = pad + (index * (width - pad * 2)) / Math.max(days - 1, 1);
+        const y = height - pad - (Number(point.value || 0) / max) * (height - pad * 2);
+        return `${x},${y}`;
+      });
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", item.color);
+      path.setAttribute("stroke-width", "2.5");
+      path.setAttribute("points", coords.join(" "));
+      svg.append(path);
+    }
+    const legend = document.createElement("div");
+    legend.className = "analytics-legend";
+    for (const item of series) {
+      const label = document.createElement("span");
+      label.style.color = item.color;
+      label.textContent = item.label;
+      legend.append(label);
+    }
+    container.replaceChildren(svg, legend);
+  }
+
+  function renderBarChart(container, rows) {
+    if (!container) return;
+    const max = Math.max(1, ...rows.map((row) => Number(row.value || 0)));
+    container.replaceChildren();
+    for (const row of rows) {
+      const line = document.createElement("div");
+      line.className = "analytics-bar-row";
+      const label = document.createElement("span");
+      label.textContent = row.label;
+      const track = document.createElement("div");
+      track.className = "funnel-track";
+      const bar = document.createElement("div");
+      bar.className = "funnel-bar";
+      const amount = Number(row.value || 0);
+      bar.style.width = amount ? `${Math.max(2, (amount / max) * 100)}%` : "0%";
+      track.append(bar);
+      const value = document.createElement("span");
+      value.textContent = amount.toLocaleString();
+      line.append(label, track, value);
+      container.append(line);
     }
   }
 })();

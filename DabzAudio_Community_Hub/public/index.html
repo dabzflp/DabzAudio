@@ -76,13 +76,13 @@
 
       <div id="questionFields">
         <label class="label">Title</label>
-        <input id="postTitle" class="input" placeholder="e.g. FL Studio buffer crackle..." />
+        <input id="postTitle" class="input" maxlength="200" placeholder="e.g. FL Studio buffer crackle..." />
 
         <label class="label">Content</label>
-        <textarea id="postContent" class="input" rows="4" placeholder="Ask a question or share a fix..."></textarea>
+        <textarea id="postContent" class="input" rows="4" maxlength="5000" placeholder="Ask a question or share a fix..."></textarea>
 
         <label class="label">Name (optional)</label>
-        <input id="postAuthor" class="input" placeholder="Anonymous" />
+        <input id="postAuthor" class="input" maxlength="80" placeholder="Anonymous" />
 
         <button id="publishBtn" class="btn glow">Post to Forum</button>
       </div>
@@ -94,6 +94,9 @@
           <option value="ep">EP</option>
           <option value="album">Album</option>
         </select>
+
+        <label class="label">Genre</label>
+        <select id="albumGenre" class="input"></select>
 
         <label class="label">Title</label>
         <input id="albumTitle" class="input" maxlength="140" placeholder="Release title" />
@@ -108,26 +111,30 @@
           <label class="label" for="albumImage">Cover or EPK image</label>
           <input id="albumImage" class="input" placeholder="https://... cover image" />
           <div class="cover-row">
-            <input id="albumImageFile" class="cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Choose a cover image" />
+            <label class="cover-pick" for="albumImageFile">
+              <input id="albumImageFile" class="cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" />
+              <span class="btn cover-pick-btn">Choose file</span>
+              <span class="cover-pick-name" id="albumImageFileName">No file chosen</span>
+            </label>
             <button id="albumUpload" class="btn" type="button">Upload cover</button>
           </div>
         </div>
 
         <details class="listen-drawer">
           <summary>Listen links</summary>
-          <p class="hint">Paste the links you have. The card shows those icons under Listen now.</p>
+          <p class="hint">Paste the links you have. One live release is enough to post. Dead links stay off the card.</p>
           <div class="listen-fields">
-          <label>Spotify<input id="linkSpotify" class="input" placeholder="https://open.spotify.com/..." /></label>
-          <label>Apple Music<input id="linkApple" class="input" placeholder="https://music.apple.com/..." /></label>
-          <label>YouTube<input id="linkYoutube" class="input" placeholder="https://youtube.com/..." /></label>
-          <label>YouTube Music<input id="linkYoutubeMusic" class="input" placeholder="https://music.youtube.com/..." /></label>
-          <label>Amazon Music<input id="linkAmazon" class="input" placeholder="https://music.amazon.com/..." /></label>
-          <label>Deezer<input id="linkDeezer" class="input" placeholder="https://www.deezer.com/..." /></label>
-          <label>TIDAL<input id="linkTidal" class="input" placeholder="https://tidal.com/..." /></label>
-          <label>SoundCloud<input id="linkSoundcloud" class="input" placeholder="https://soundcloud.com/..." /></label>
-          <label>Audiomack<input id="linkAudiomack" class="input" placeholder="https://audiomack.com/..." /></label>
-          <label>Boomplay<input id="linkBoomplay" class="input" placeholder="https://www.boomplay.com/..." /></label>
-          <label>Bandcamp<input id="linkBandcamp" class="input" placeholder="https://artist.bandcamp.com/..." /></label>
+          <label>Spotify<input id="linkSpotify" class="input" data-listen="spotify" placeholder="https://open.spotify.com/..." /><span class="listen-check" data-listen-status="spotify"></span></label>
+          <label>Apple Music<input id="linkApple" class="input" data-listen="apple" placeholder="https://music.apple.com/..." /><span class="listen-check" data-listen-status="apple"></span></label>
+          <label>YouTube<input id="linkYoutube" class="input" data-listen="youtube" placeholder="https://youtube.com/..." /><span class="listen-check" data-listen-status="youtube"></span></label>
+          <label>YouTube Music<input id="linkYoutubeMusic" class="input" data-listen="youtubeMusic" placeholder="https://music.youtube.com/..." /><span class="listen-check" data-listen-status="youtubeMusic"></span></label>
+          <label>Amazon Music<input id="linkAmazon" class="input" data-listen="amazon" placeholder="https://music.amazon.com/..." /><span class="listen-check" data-listen-status="amazon"></span></label>
+          <label>Deezer<input id="linkDeezer" class="input" data-listen="deezer" placeholder="https://www.deezer.com/..." /><span class="listen-check" data-listen-status="deezer"></span></label>
+          <label>TIDAL<input id="linkTidal" class="input" data-listen="tidal" placeholder="https://tidal.com/..." /><span class="listen-check" data-listen-status="tidal"></span></label>
+          <label>SoundCloud<input id="linkSoundcloud" class="input" data-listen="soundcloud" placeholder="https://soundcloud.com/..." /><span class="listen-check" data-listen-status="soundcloud"></span></label>
+          <label>Audiomack<input id="linkAudiomack" class="input" data-listen="audiomack" placeholder="https://audiomack.com/..." /><span class="listen-check" data-listen-status="audiomack"></span></label>
+          <label>Boomplay<input id="linkBoomplay" class="input" data-listen="boomplay" placeholder="https://www.boomplay.com/..." /><span class="listen-check" data-listen-status="boomplay"></span></label>
+          <label>Bandcamp<input id="linkBandcamp" class="input" data-listen="bandcamp" placeholder="https://artist.bandcamp.com/..." /><span class="listen-check" data-listen-status="bandcamp"></span></label>
           </div>
         </details>
         <button id="publishAlbumBtn" class="btn glow" type="button">Post album card</button>
@@ -138,14 +145,12 @@
 
     <section class="feed">
       <div class="feedHead">
-        <div>
-          <h2 id="feedTitle">Forum</h2>
-          <div class="chips" id="categoryChips"></div>
-        </div>
+        <h2 id="feedTitle">Forum</h2>
         <div class="feedTools">
           <input id="search" class="input small" type="search" placeholder="Search title or artist" aria-label="Search title or artist" />
           <button id="refreshBtn" class="btn small" type="button">Refresh</button>
         </div>
+        <div class="chips" id="categoryChips"></div>
       </div>
 
       <div id="posts" class="posts"></div>
@@ -161,13 +166,7 @@
   <!-- Optional runtime config: create public/config.js to set window.API_BASE before app.js loads -->
   <script src="dialog.js"></script>
   <script src="config.js"></script>
-
-  <script>
-    // Default API base: same origin unless config.js overrides.
-    if (!window.API_BASE) {
-      window.API_BASE = window.location.origin;
-    }
-  </script>
+  <script src="boot.js"></script>
 
   <footer class="hub-footer" style="text-align:center;padding:18px 16px 28px;font-size:13px;opacity:.85">
     &copy; DabzAudio &middot;
@@ -177,5 +176,6 @@
 
   <script src="album-card.js"></script>
   <script src="app.js"></script>
+  <script src="analytics.js"></script>
 </body>
 </html>

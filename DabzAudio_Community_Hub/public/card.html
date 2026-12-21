@@ -19,35 +19,9 @@
   </main>
   <script src="dialog.js"></script>
   <script src="config.js"></script>
-  <script>
-    if (!window.API_BASE) window.API_BASE = window.location.origin;
-  </script>
+  <script src="boot.js"></script>
   <script src="album-card.js"></script>
-  <script>
-    const params = new URLSearchParams(location.search);
-    const id = params.get("id") || "";
-    const status = document.getElementById("cardStatus");
-    const slot = document.getElementById("cardSlot");
-
-    if (!/^[1-9]\d*$/.test(id)) {
-      status.textContent = "This release link is missing its card.";
-    } else {
-      const viewer = window.HubAlbum.viewerKey();
-      fetch(`${window.API_BASE}/api/posts/${encodeURIComponent(id)}?viewer=${encodeURIComponent(viewer)}`)
-        .then((response) => response.ok ? response.json() : Promise.reject(response))
-        .then((post) => {
-          if (!window.HubAlbum.isAlbum(post)) {
-            status.textContent = "This post is not a release card.";
-            return;
-          }
-          document.title = `${post.title} by ${post.author} | DabzAudio`;
-          status.classList.add("hidden");
-          slot.append(window.HubAlbum.mount(post, { publicPage: true }));
-        })
-        .catch(() => {
-          status.textContent = "This release card could not be loaded.";
-        });
-    }
-  </script>
+  <script src="card-page.js"></script>
+  <script src="analytics.js"></script>
 </body>
 </html>

@@ -271,9 +271,10 @@ body.auth-bg .site-header {
 .chip .syl { color: var(--orange); font-size: 11px; margin-left: 5px; }
 .suggest-section .label { font-size: 12px; color: var(--muted); margin-bottom: 7px; text-transform: uppercase; letter-spacing: 0.5px; }
 .rhythm-box { background: #0f0f0f; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
-.rhythm-line { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); padding: 3px 0; gap: 10px; }
-.rhythm-line span:first-child { color: #ccc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rhythm-line b { color: var(--orange); }
+.rhythm-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; font-size: 13px; color: var(--muted); padding: 8px 0; }
+.rhythm-line span:first-child,
+.rhythm-line .rhythm-text { min-width: 0; color: #ccc; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+.rhythm-line b { color: var(--orange); white-space: nowrap; }
 
 /* ---------- AI Assistant (futuristic panel) ---------- */
 .ai-panel {
@@ -587,8 +588,8 @@ html[data-theme="light"] .lb-low-credit-actions a {
   .row-2 { grid-template-columns: 1fr; }
 }
 
-/* Collapse the header actions behind a hamburger on phones and portrait tablets */
-@media (max-width: 860px), (min-width: 861px) and (max-width: 1100px) and (orientation: portrait) {
+/* Collapse the header actions behind a hamburger when the full nav no longer fits */
+@media (max-width: 1100px) {
   .site-header { padding: 12px 16px; }
   .hamburger { display: flex; margin-left: auto; }
   .header-actions {
@@ -617,13 +618,20 @@ html[data-theme="light"] .lb-low-credit-actions a {
     width: 100%;
     text-align: center;
   }
-  .header-actions #playbackBtn {
+  .header-actions #playbackBtn,
+  .header-actions #communityHubBtn {
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
     text-align: center;
   }
+  .header-primary,
+  .studio-menu,
+  .studio-pop,
+  .studio-pop[hidden] { display: contents !important; }
+  .studio-toggle { display: none !important; }
+  .studio-pop .studio-item { width: 100%; justify-content: center; }
   .header-actions .account-identity { order: -1; justify-content: center; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
   .membership-reminder { justify-content: space-between; gap: 8px; font-size: 12px; }
 }
@@ -1004,11 +1012,19 @@ html[data-theme="light"] .lb-low-credit-actions a {
 .public-playback-brand { display: flex; align-items: baseline; gap: 8px; color: var(--orange); font-size: 16px; letter-spacing: .2px; }
 .public-playback-brand b { color: #fff; }
 .public-playback-brand span { color: var(--orange); font-size: 12px; }
-.playback-page, .shared-playback { width: min(100%, 1060px); max-width: 100%; margin: 0 auto; padding: 42px 22px 70px; overflow: hidden; }
+.playback-page, .shared-playback { width: min(100%, 1060px); max-width: 100%; margin: 0 auto; padding: 42px 22px 70px; overflow-x: clip; overflow-y: visible; }
 .playback-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .playback-kicker { margin: 0 0 8px; color: var(--orange); font-size: 11px; font-weight: 800; letter-spacing: 1.8px; }
 .playback-hero h1, .shared-release h1 { margin: 0; color: #fff; font-size: clamp(30px, 5vw, 48px); line-height: 1; }
 .playback-hero .sub { max-width: 510px; margin: 12px 0 0; color: var(--muted); }
+.playback-search { position: sticky; top: calc(68px + env(safe-area-inset-top, 0px)); z-index: 15; margin: 0 0 22px; padding: 10px 0 8px; }
+.playback-search-label { display: block; margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+.playback-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.playback-search input { width: 100%; min-width: 0; min-height: 46px; background: #0f0f0f; border: 1px solid var(--line); border-radius: 12px; color: #eee; padding: 10px 14px; font: inherit; font-size: 16px; }
+.playback-search input:focus { outline: none; border-color: var(--orange); }
+.playback-search input::-webkit-search-cancel-button { display: none; }
+.playback-search .btn { min-height: 46px; min-width: 76px; }
+.playback-search-meta { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .playback-create { background: #171717; border: 1px solid rgba(255,122,0,0.35); border-radius: 14px; padding: 20px; margin-bottom: 26px; }
 .playback-panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .playback-panel-head h2 { margin: 0; font-size: 18px; }
@@ -1134,6 +1150,8 @@ html[data-theme="light"] .lb-low-credit-actions a {
   .playback-page, .shared-playback { padding: 28px 16px 50px; }
   .playback-hero, .shared-top { align-items: flex-start; flex-direction: column; }
   .playback-hero .btn { width: 100%; }
+  .playback-search { top: calc(62px + env(safe-area-inset-top, 0px)); }
+  .playback-search .btn { min-width: 68px; padding-inline: 12px; }
   .playback-form { grid-template-columns: 1fr; }
   .playback-form .full { grid-column: auto; }
   .release-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }

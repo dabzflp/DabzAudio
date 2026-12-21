@@ -31,7 +31,9 @@ import { v2 as cloudinary } from "cloudinary";
 import http from "http";
 
 import { pool, connectWithRetry } from "./db.js";
-import { signToken, requireAuth, cookieOptions, clearCookieOptions, COOKIE_NAME } from "./auth.js";
+import { signToken, requireAuth, cookieOptions, clearCookieOptions, COOKIE_NAME, extractToken } from "./auth.js";
+import { createOriginCheck } from "./origin-check.js";
+import { lyricBookSecurityHeaders } from "./security-headers.js";
 import { sendPasswordReset, sendShareInvite, emailEnabled } from "./email.js";
 import { isMfaEncryptionConfigured, recordSuccessfulLogin, signMfaChallenge } from "./auth-security.js";
 import { accountHasMfa, registerMfaRoutes } from "./mfa-routes.js";
@@ -53,6 +55,7 @@ import {
   registerCreatorAccessRoutes
 } from "./creator-access.js";
 import { registerMarketingUpdateRoutes } from "./marketing-updates.js";
+import { isAnalyticsOrigin, registerAnalyticsRoutes } from "./analytics.js";
 import { rateLimit, sharedRateLimit } from "./rate-limit.js";
 import { ensureUniqueUsername, validateUsername } from "./username.js";
 import { listCountries, normalizeCountryCode } from "./country-routing.js";
@@ -75,6 +78,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable("x-powered-by");
+app.use(lyricBookSecurityHeaders);
 const trustProxyHops = process.env.TRUST_PROXY_HOPS === undefined
   ? (process.env.NODE_ENV === "production" ? 1 : 0)
   : Number(process.env.TRUST_PROXY_HOPS);
@@ -87,12 +92,18 @@ export const isAllowedOrigin = createCorsOriginPolicy({
   nodeEnv: process.env.NODE_ENV,
   configuredOrigins: process.env.CORS_ORIGIN
 });
-app.use(
-  cors({
+app.use((req, res, next) => {
+  if (req.path === "/api/analytics/event") {
+    return cors({
+      origin: (origin, cb) => cb(null, isAnalyticsOrigin(origin)),
+      credentials: false
+    })(req, res, next);
+  }
+  return cors({
     origin: (origin, cb) => cb(null, isAllowedOrigin(origin)),
     credentials: true
-  })
-);
+  })(req, res, next);
+});
 // Stripe webhook must read the RAW body for signature verification, so it is
 // mounted before express.json() parses the body for every other route.
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);
@@ -104,6 +115,7 @@ app.post("/api/resend/webhook", express.raw({ type: "application/json" }), handl
 // Allow base64 image payloads for avatar uploads (default 100kb is too small).
 app.use(express.json({ limit: "8mb" }));
 app.use(cookieParser());
+app.use(createOriginCheck({ isAllowedOrigin, isAnalyticsOrigin, nodeEnv: process.env.NODE_ENV }));
 registerMfaRoutes(app);
 
 // Gift Me (Stripe Connect) routes — additive; no-op if STRIPE_SECRET_KEY unset.
@@ -140,6 +152,7 @@ registerTransferRoutes(app);
 // Private Creator Access campaign management and single-use invite validation.
 registerCreatorAccessRoutes(app);
 registerMarketingUpdateRoutes(app);
+registerAnalyticsRoutes(app);
 
 // Self-delete account (irreversible). Deletes the user row; cascades to
 // profiles, lyrics, collaborations, contracts, invoices, reset tokens, etc.
@@ -402,6 +415,7 @@ app.get("/api/auth/me", requireAuth, async (req, res) => {
     const row = rows[0];
     if (!row) return res.status(404).json({ error: "User not found." });
     res.json({
+      token: extractToken(req),
       user: { id: row.id, email: row.email, countryCode: row.country_code || null },
       profile: sanitizeProfile(row)
     });

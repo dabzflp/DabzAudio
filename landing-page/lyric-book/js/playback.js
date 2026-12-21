@@ -3,8 +3,76 @@
   const list = document.getElementById("releaseList");
   const createPanel = document.getElementById("createPanel");
   const releaseTemplate = document.getElementById("releaseTemplate");
+  const searchBar = document.getElementById("playbackSearch");
+  const searchInput = document.getElementById("playbackSearchInput");
+  const searchClear = document.getElementById("playbackSearchClear");
+  const searchMeta = document.getElementById("playbackSearchMeta");
   let releases = [];
+  let searchQuery = "";
+  let searchFrame = 0;
   const expandedReleaseIds = new Set();
+
+  function normalizeQuery(value) {
+    return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function releaseHaystack(release) {
+    return [
+      release.title,
+      release.description,
+      release.releaseType === "album" ? "album" : "single",
+      ...(release.tracks || []).map((track) => track.title)
+    ].join(" ").toLowerCase();
+  }
+
+  function matchingReleases() {
+    const query = normalizeQuery(searchQuery);
+    if (!query) return releases;
+    const parts = query.split(" ");
+    return releases.filter((release) => {
+      const haystack = releaseHaystack(release);
+      return parts.every((part) => haystack.includes(part));
+    });
+  }
+
+  function matchedTrackTitle(release) {
+    const query = normalizeQuery(searchQuery);
+    if (!query) return "";
+    const title = String(release.title || "").toLowerCase();
+    if (query.split(" ").every((part) => title.includes(part))) return "";
+    const hit = (release.tracks || []).find((track) => {
+      const trackTitle = String(track.title || "").toLowerCase();
+      return query.split(" ").every((part) => trackTitle.includes(part) || title.includes(part) || String(release.description || "").toLowerCase().includes(part));
+    });
+    if (!hit) return "";
+    const trackTitle = String(hit.title || "").toLowerCase();
+    return query.split(" ").some((part) => trackTitle.includes(part)) ? hit.title : "";
+  }
+
+  function syncSearchChrome(visibleCount) {
+    const hasLibrary = releases.length > 0;
+    searchBar.hidden = !hasLibrary;
+    const query = normalizeQuery(searchQuery);
+    searchClear.hidden = !query;
+    if (!hasLibrary) {
+      searchMeta.textContent = "";
+      return;
+    }
+    if (!query) {
+      searchMeta.textContent = releases.length === 1 ? "1 release in your library" : releases.length + " releases in your library";
+      return;
+    }
+    searchMeta.textContent = visibleCount === 1
+      ? "1 match for “" + searchQuery.trim() + "”"
+      : visibleCount + " matches for “" + searchQuery.trim() + "”";
+  }
+
+  function setSearchQuery(value, focusInput) {
+    searchQuery = String(value || "");
+    if (searchInput.value !== searchQuery) searchInput.value = searchQuery;
+    render();
+    if (focusInput) searchInput.focus();
+  }
 
   function setMessage(text, error = false) {
     pageMsg.textContent = text || "";
@@ -89,6 +157,7 @@
 
   function recordPlay(audio, track, countElement) {
     audio.addEventListener("play", () => {
+      if (window.DabzAnalytics) window.DabzAnalytics.track("playback_play");
       fetch(track.playUrl, { method: "POST", credentials: "omit" })
         .then((response) => response.ok ? response.json() : null)
         .then((data) => {
@@ -102,14 +171,21 @@
 
   function render() {
     list.innerHTML = "";
+    const visible = matchingReleases();
+    syncSearchChrome(visible.length);
     if (!releases.length) {
       list.innerHTML = '<div class="playback-empty"><div class="empty-note">Your Playback library is ready for its first release.</div><button class="btn small" id="emptyNewBtn" type="button">Create a release</button></div>';
       document.getElementById("emptyNewBtn").addEventListener("click", openCreate);
       return;
     }
+    if (!visible.length) {
+      list.innerHTML = '<div class="playback-empty"><div class="empty-note">No past releases match that search.</div><button class="btn small" id="emptyClearBtn" type="button">Clear search</button></div>';
+      document.getElementById("emptyClearBtn").addEventListener("click", () => setSearchQuery("", true));
+      return;
+    }
     [
-      ["Albums", releases.filter((release) => release.releaseType === "album")],
-      ["Singles", releases.filter((release) => release.releaseType !== "album")]
+      ["Albums", visible.filter((release) => release.releaseType === "album")],
+      ["Singles", visible.filter((release) => release.releaseType !== "album")]
     ].forEach(([label, items]) => {
       if (!items.length) return;
       const shelf = document.createElement("section");
@@ -160,7 +236,8 @@
     title.textContent = release.title;
     type.textContent = release.releaseType === "album" ? "Album" : "Single";
     const tracks = release.tracks || [];
-    trackCount.textContent = `${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}`;
+    const trackHit = matchedTrackTitle(release);
+    trackCount.textContent = `${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}` + (trackHit ? " · Track match: " + trackHit : "");
     management.open = expandedReleaseIds.has(String(release.id));
     management.addEventListener("toggle", () => {
       if (management.open) expandedReleaseIds.add(String(release.id));
@@ -475,7 +552,7 @@
   }
 
   async function load() {
-    if (!window.LB.isAuthed()) { location.replace("login.html"); return; }
+    if (!(await window.LB.ready())) { location.replace("login.html"); return; }
     try {
       releases = (await window.LB.apiFetch("/api/playback")).releases || [];
       render();
@@ -487,6 +564,18 @@
 
   document.getElementById("newReleaseBtn").addEventListener("click", openCreate);
   document.getElementById("createClose").addEventListener("click", () => { createPanel.hidden = true; });
+  searchInput.addEventListener("input", () => {
+    searchQuery = searchInput.value;
+    cancelAnimationFrame(searchFrame);
+    searchFrame = requestAnimationFrame(render);
+  });
+  searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setSearchQuery("", true);
+    }
+  });
+  searchClear.addEventListener("click", () => setSearchQuery("", true));
   document.getElementById("releaseForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const message = document.getElementById("createMsg");
@@ -500,7 +589,7 @@
       releases.unshift(data.release);
       event.target.reset();
       createPanel.hidden = true;
-      render();
+      setSearchQuery("");
     } catch (err) { message.textContent = err.message; message.className = "msg err"; }
   });
 

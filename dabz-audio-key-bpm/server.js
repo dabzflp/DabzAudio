@@ -4,6 +4,14 @@ const path = require('path');
 const fs = require('fs');
 
 const app = express();
+app.disable('x-powered-by');
+app.use(function (req, res, next) {
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net http://localhost:4000 http://127.0.0.1:4000 https://dabzaudio.com https://www.dabzaudio.com https://dabzaudio-production-7fd4.up.railway.app; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 const PORT = process.env.PORT || 3000;
 
 // Ensure `fetch` is available in Node environments that lack a global fetch (older Node versions)

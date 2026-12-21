@@ -4,22 +4,49 @@
   const CACHE_KEY = "lb_credits_notice_cache";
   const DISMISS_KEY = "lb_low_credit_dismissed";
   const CACHE_TTL_MS = 45 * 1000;
+  let memoryToken = "";
+  let sessionReady = null;
 
   function base() {
     return (window.LB_API_BASE || "").replace(/\/$/, "");
   }
+  function forgetStoredToken() {
+    try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+  }
   function getToken() {
-    return localStorage.getItem(TOKEN_KEY) || "";
+    return memoryToken;
   }
   function setToken(t) {
-    if (t) localStorage.setItem(TOKEN_KEY, t);
+    memoryToken = t || "";
+    forgetStoredToken();
   }
   function clearToken() {
-    localStorage.removeItem(TOKEN_KEY);
+    memoryToken = "";
+    forgetStoredToken();
     try {
       sessionStorage.removeItem(CACHE_KEY);
       sessionStorage.removeItem(DISMISS_KEY);
     } catch { /* ignore */ }
+  }
+  function ready() {
+    if (!sessionReady) {
+      sessionReady = (async () => {
+        forgetStoredToken();
+        try {
+          const res = await fetch(base() + "/api/auth/me", { credentials: "include" });
+          if (!res.ok) {
+            memoryToken = "";
+            return false;
+          }
+          const data = await res.json();
+          memoryToken = data && data.token ? data.token : memoryToken;
+          return true;
+        } catch {
+          return !!memoryToken;
+        }
+      })();
+    }
+    return sessionReady;
   }
 
   function isWorkspacePage() {
@@ -97,6 +124,7 @@
   }
 
   async function checkGlobalCredits() {
+    await ready();
     if (!getToken() || !isWorkspacePage()) return;
     try {
       const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) || "null");
@@ -117,6 +145,7 @@
   }
 
   async function apiFetch(path, opts = {}) {
+    await ready();
     const requestBase = opts.directApi && window.LB_DIRECT_API_BASE
       ? window.LB_DIRECT_API_BASE
       : base();
@@ -175,6 +204,8 @@
     getToken,
     setToken,
     clearToken,
+    ready,
     isAuthed: () => !!getToken()
   };
+  ready();
 })();

@@ -27,7 +27,7 @@
   }
 
   async function init() {
-    if (!window.LB.isAuthed()) {
+    if (!(await window.LB.ready())) {
       location.replace("login.html");
       return;
     }

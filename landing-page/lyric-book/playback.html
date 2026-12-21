@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="css/ui.css" />
   <link rel="icon" type="image/png" href="../assets/img/dabzaudiobck.png" />
   <script src="js/config.js"></script>
+  <script src="../assets/js/analytics.js"></script>
   <script src="js/api.js"></script>
   <script src="js/brand-badge.js"></script>
 </head>
@@ -36,6 +37,15 @@
         <p class="sub">Keep singles and albums together, then share a clean listening link with anyone.</p>
       </div>
       <button class="btn" id="newReleaseBtn" type="button">+ New release</button>
+    </section>
+
+    <section class="playback-search" id="playbackSearch" hidden>
+      <label class="playback-search-label" for="playbackSearchInput">Find a past release</label>
+      <div class="playback-search-row">
+        <input id="playbackSearchInput" type="search" enterkeyhint="search" inputmode="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Search titles, notes, or tracks" />
+        <button class="btn subtle small" id="playbackSearchClear" type="button" hidden>Clear</button>
+      </div>
+      <p class="playback-search-meta" id="playbackSearchMeta" aria-live="polite"></p>
     </section>
 
     <section class="playback-create" id="createPanel" hidden>

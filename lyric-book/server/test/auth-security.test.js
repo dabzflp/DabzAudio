@@ -53,6 +53,7 @@ test("Creator Access admin endpoints authenticate users without requiring paid a
       ["/api/admin/creator-access/campaigns/42/progress", "GET"],
       ["/api/admin/creator-access/invites", "POST"],
       ["/api/admin/creator-access/activity", "GET"],
+      ["/api/admin/creator-access/analytics", "GET"],
       ["/api/admin/creator-access/marketing/summary", "GET"],
       ["/api/admin/creator-access/marketing/sends", "POST"],
       ["/api/admin/creator-access/marketing/campaigns", "POST"],

@@ -46,6 +46,7 @@
         metadata: { title: track.title, artist: release.artistName, album: release.title, artwork: release.coverUrl }
       });
       audio.addEventListener("play", () => {
+        if (window.DabzAnalytics) window.DabzAnalytics.track("playback_play");
         fetch(track.playUrl, { method: "POST", credentials: "omit" })
           .then((response) => response.ok ? response.json() : null)
           .then((data) => {

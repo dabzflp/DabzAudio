@@ -67,6 +67,13 @@ html:not([data-theme="light"]) body.dabz-lite[data-product] .site-header {
   backdrop-filter: blur(22px) saturate(1.6);
   -webkit-backdrop-filter: blur(22px) saturate(1.6);
 }
+html:not([data-theme="light"]) body.dabz-lite[data-product="key-bpm"] .site-header {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+}
 html:not([data-theme="light"]) body.dabz-lite:not([data-product]) .site-header {
   background: rgba(10, 10, 14, 0.62);
   border-bottom: 1px solid var(--ps-border);
@@ -308,6 +315,13 @@ html[data-theme="light"] body.dabz-lite[data-product] .site-header {
   box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.25);
   backdrop-filter: blur(22px) saturate(1.6);
   -webkit-backdrop-filter: blur(22px) saturate(1.6);
+}
+html[data-theme="light"] body.dabz-lite[data-product="key-bpm"] .site-header {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
 }
 html[data-theme="light"] body.dabz-lite:not([data-product]) .site-header {
   background: rgba(255, 255, 255, 0.72);

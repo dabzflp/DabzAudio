@@ -102,7 +102,7 @@ body{
 
 .layout.no-sidebar{
   grid-template-columns: 1fr;
-  max-width: 1400px;
+  max-width: 1600px;
 }
 
 .panel{

@@ -640,3 +640,21 @@ CREATE TABLE IF NOT EXISTS lb_ai_usage (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_lb_ai_usage_user_day ON lb_ai_usage(user_id, action, created_at DESC);
+
+-- First-party product analytics. Aggregate counts only: no IP, email, or user agent.
+CREATE TABLE IF NOT EXISTS lb_analytics_events (
+  id BIGSERIAL PRIMARY KEY,
+  product TEXT NOT NULL,
+  event_name TEXT NOT NULL,
+  path TEXT NOT NULL DEFAULT '',
+  visitor_key TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT lb_analytics_product CHECK (product IN ('site', 'lyric_book', 'hub', 'key_scan')),
+  CONSTRAINT lb_analytics_event CHECK (event_name IN (
+    'page_view', 'click', 'key_scan', 'playback_play', 'listen', 'create_account', 'tool_open'
+  ))
+);
+CREATE INDEX IF NOT EXISTS idx_lb_analytics_events_created
+  ON lb_analytics_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_lb_analytics_events_product_event_time
+  ON lb_analytics_events(product, event_name, created_at DESC);

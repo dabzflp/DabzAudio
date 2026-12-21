@@ -1,8 +1,7 @@
 (function () {
-  if (window.LB.isAuthed()) {
-    location.replace("app.html");
-    return;
-  }
+  window.LB.ready().then((signedIn) => {
+    if (signedIn) location.replace("app.html");
+  });
   const form = document.getElementById("loginForm");
   const mfaForm = document.getElementById("mfaForm");
   const msg = document.getElementById("msg");

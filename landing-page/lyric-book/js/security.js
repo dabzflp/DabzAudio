@@ -1,8 +1,7 @@
 (function () {
-  if (!window.LB.isAuthed()) {
-    location.replace("login.html");
-    return;
-  }
+  window.LB.ready().then((signedIn) => {
+    if (!signedIn) location.replace("login.html");
+  });
 
   const $ = (id) => document.getElementById(id);
   const status = $("mfaStatus");
@@ -142,5 +141,7 @@
     }
   });
 
-  loadStatus();
+  window.LB.ready().then((signedIn) => {
+    if (signedIn) loadStatus();
+  });
 })();
