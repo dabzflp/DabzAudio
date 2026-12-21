@@ -135,6 +135,7 @@ function mount(post, options = {}) {
   cover.className = "album-cover";
   cover.alt = `${post.title} cover`;
   cover.loading = "lazy";
+  cover.decoding = "async";
   cover.src = /^https:\/\//i.test(String(post.image_url || "")) ? post.image_url : "";
   media.append(cover);
   const kind = document.createElement("span");

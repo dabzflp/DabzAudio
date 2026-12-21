@@ -449,6 +449,7 @@ function appendSafeImage(card, imageUrl){
   img.src = src;
   img.alt = "";
   img.loading = "lazy";
+  img.decoding = "async";
   hero.appendChild(img);
   const heading = card.querySelector("h3");
   if (heading) heading.after(hero);
