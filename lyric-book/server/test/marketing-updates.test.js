@@ -154,6 +154,11 @@ test("creator updates use a separate Resend tag and do not write invitations", a
       assert.doesNotMatch(message.html, /<script>/);
       assert.doesNotMatch(message.html, /Accept your invitation/);
       assert.doesNotMatch(message.html, /creatorAccess=/);
+      assert.match(message.html, /Unsubscribe/);
+      assert.match(message.html, /unsubscribe\.html\?token=/);
+      assert.doesNotMatch(message.html, /Reply to this email/);
+      assert.match(message.headers["List-Unsubscribe"], /\/api\/marketing\/unsubscribe\?token=/);
+      assert.equal(message.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
       assert.equal(queries.some(({ sql }) => sql.includes("INSERT INTO lb_creator_access")), false);
       assert.equal(queries.some(({ sql }) => sql.includes("lb_users")), false);
       assert.equal(JSON.stringify(queries).includes("artist@example.com"), false);
@@ -442,6 +447,30 @@ test("creator updates use a separate Resend tag and do not write invitations", a
       });
       assert.equal(res.statusCode, 400);
       assert.match(res.payload.error, /Choose a JPEG, PNG, WebP, GIF, or HEIC image/);
+    });
+
+    await t.test("unsubscribes a signed address and rejects a bad token", async () => {
+      const { marketingUnsubscribeToken } = await import("../marketing-updates.js");
+      const postHandler = routes.get("POST /api/marketing/unsubscribe").at(-1);
+      const queries = [];
+      pool.query = async (sql, params = []) => {
+        queries.push({ sql, params });
+        if (sql.includes("INSERT INTO lb_marketing_unsubscribes")) return { rows: [] };
+        throw new Error("Unexpected database query: " + sql);
+      };
+
+      const bad = response();
+      await postHandler({ query: {}, body: { token: "not-a-token" } }, bad);
+      assert.equal(bad.statusCode, 400);
+      assert.equal(queries.length, 0);
+
+      const token = marketingUnsubscribeToken("artist@example.com");
+      const ok = response();
+      await postHandler({ query: { token }, body: {} }, ok);
+      assert.equal(ok.statusCode, 200);
+      assert.equal(ok.payload.unsubscribed, true);
+      assert.equal(queries[0].params[0], hashEmail("artist@example.com"));
+      assert.equal(JSON.stringify(queries).includes("artist@example.com"), false);
     });
   } finally {
     restore();

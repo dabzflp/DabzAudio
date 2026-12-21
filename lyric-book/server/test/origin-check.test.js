@@ -67,6 +67,13 @@ test("webhooks and safe reads skip the origin check", async () => {
     get(name) { return this.headers[name]; }
   });
   assert.equal(webhook.next, true);
+  const unsubscribe = await run(check, {
+    method: "POST",
+    path: "/api/marketing/unsubscribe",
+    headers: { origin: "https://evil.example" },
+    get(name) { return this.headers[name]; }
+  });
+  assert.equal(unsubscribe.next, true);
   const read = await run(check, {
     method: "GET",
     path: "/api/auth/me",

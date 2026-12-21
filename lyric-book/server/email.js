@@ -109,7 +109,9 @@ export async function sendMarketingUpdate(to, {
   ctaLabel,
   recipientId,
   attachment,
-  imageUrl
+  imageUrl,
+  unsubscribePageUrl,
+  unsubscribeApiUrl
 }) {
   const who = artistName
     ? `<p style="color:#fff;line-height:1.5;margin:0 0 12px"><b>${escapeHtml(artistName)}</b>${featureTitle ? ` · ${escapeHtml(featureTitle)}` : ""}</p>`
@@ -127,7 +129,8 @@ export async function sendMarketingUpdate(to, {
     ${image}
     ${paragraphs}
     ${button}
-    <p style="color:#6f6f6f;font-size:12px">You're receiving this creator update from DabzAudio. Reply to this email if you no longer want these updates.</p>`);
+    <p style="color:#6f6f6f;font-size:12px;margin-top:22px">You're receiving this creator update from DabzAudio.</p>
+    ${unsubscribeFooter(unsubscribePageUrl)}`);
 
   if (!resend) return { sent: false };
   const result = await resend.emails.send({
@@ -136,6 +139,12 @@ export async function sendMarketingUpdate(to, {
     subject,
     html,
     ...(attachment ? { attachments: [attachment] } : {}),
+    ...(unsubscribeApiUrl ? {
+      headers: {
+        "List-Unsubscribe": `<${unsubscribeApiUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+      }
+    } : {}),
     tags: [{ name: "marketing_recipient_id", value: String(recipientId) }]
   });
   if (result.error) {
@@ -175,6 +184,27 @@ function createEmailBrandMark() {
       <table role="presentation" height="18" cellpadding="0" cellspacing="0" border="0"><tr height="18">${bars}</tr></table>
     </td></tr>
   </table>`;
+}
+
+export function lyricBookPublicBase() {
+  return APP_BASE_URL;
+}
+
+export function marketingUnsubscribeUrls(token) {
+  const encoded = encodeURIComponent(String(token || ""));
+  const page = `${APP_BASE_URL}/unsubscribe.html?token=${encoded}`;
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/lyric-book$/i.test(APP_BASE_URL);
+  const apiRoot = local ? APP_BASE_URL.replace(/\/lyric-book$/i, "") : APP_BASE_URL;
+  return {
+    page,
+    api: `${apiRoot}/api/marketing/unsubscribe?token=${encoded}`
+  };
+}
+
+function unsubscribeFooter(unsubscribePageUrl) {
+  const href = String(unsubscribePageUrl || "").trim();
+  if (!/^https?:\/\//i.test(href)) return "";
+  return `<p style="color:#6f6f6f;font-size:12px">Don't want these emails? <a href="${escapeHtml(href)}" style="color:#ff7a00">Unsubscribe</a>.</p>`;
 }
 
 function marketingImageTag(imageUrl, alt) {

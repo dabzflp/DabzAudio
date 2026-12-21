@@ -114,6 +114,7 @@ app.post("/api/resend/webhook", express.raw({ type: "application/json" }), handl
 
 // Allow base64 image payloads for avatar uploads (default 100kb is too small).
 app.use(express.json({ limit: "8mb" }));
+app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 app.use(cookieParser());
 app.use(createOriginCheck({ isAllowedOrigin, isAnalyticsOrigin, nodeEnv: process.env.NODE_ENV }));
 registerMfaRoutes(app);

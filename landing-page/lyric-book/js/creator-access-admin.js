@@ -752,7 +752,8 @@
     subject.textContent = line;
     const who = [fields.artistName, fields.featureTitle].filter(Boolean).join(" · ");
     const button = fields.ctaUrl && fields.ctaLabel ? `\n\n${fields.ctaLabel}` : "";
-    body.textContent = [headline, who, fields.body].filter(Boolean).join("\n") + button;
+    body.textContent = [headline, who, fields.body].filter(Boolean).join("\n") + button
+      + "\n\nUnsubscribe";
     showMarketingPreviewImage(document.getElementById("marketingImage").files[0]);
   }
 

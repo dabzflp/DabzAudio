@@ -3,7 +3,7 @@ import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
 import { pool } from "./db.js";
 import { requireAuth } from "./auth.js";
-import { emailEnabled, sendMarketingUpdate } from "./email.js";
+import { emailEnabled, marketingUnsubscribeUrls, sendMarketingUpdate } from "./email.js";
 import { parseCreatorAccessCsv } from "./creator-access.js";
 import { rateLimit } from "./rate-limit.js";
 
@@ -50,6 +50,43 @@ function emailHash(email) {
     throw createHttpError(503, "Creator Access is not configured. Contact DabzAudio.");
   }
   return crypto.createHmac("sha256", key).update(email.trim().toLowerCase()).digest("hex");
+}
+
+function unsubscribeSigningKey() {
+  const key = process.env.CREATOR_ACCESS_EMAIL_HASH_KEY || "";
+  if (Buffer.byteLength(key) < 32) {
+    throw createHttpError(503, "Creator Access is not configured. Contact DabzAudio.");
+  }
+  return key;
+}
+
+function signUnsubscribeHash(emailHashValue) {
+  return crypto.createHmac("sha256", unsubscribeSigningKey())
+    .update(`marketing-unsubscribe-v1:${emailHashValue}`)
+    .digest("base64url");
+}
+
+export function marketingUnsubscribeToken(email) {
+  const hash = emailHash(email);
+  return `${hash}.${signUnsubscribeHash(hash)}`;
+}
+
+function emailHashFromUnsubscribeToken(token) {
+  const value = String(token || "").trim();
+  const splitAt = value.indexOf(".");
+  if (splitAt <= 0) return null;
+  const hash = value.slice(0, splitAt);
+  const signature = value.slice(splitAt + 1);
+  if (!/^[a-f0-9]{64}$/.test(hash) || !signature) return null;
+  const expected = signUnsubscribeHash(hash);
+  const left = Buffer.from(signature);
+  const right = Buffer.from(expected);
+  if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
+  return hash;
+}
+
+function unsubscribeLinksFor(email) {
+  return marketingUnsubscribeUrls(marketingUnsubscribeToken(email));
 }
 
 function recipientEmailEncryptionKey() {
@@ -364,6 +401,10 @@ async function suppressedHashes(client, hashes) {
          JOIN lb_marketing_email_events e ON e.recipient_id = r.id
         WHERE r.email_hash = ANY($1::text[])
           AND e.event_type IN ('email.complained', 'email.suppressed')
+       UNION
+       SELECT email_hash
+         FROM lb_marketing_unsubscribes
+        WHERE email_hash = ANY($1::text[])
      ) blocked`,
     [hashes]
   );
@@ -449,10 +490,13 @@ async function sendMarketingEmails(recipients, content, attachment, { onResult }
       for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt++) {
         await waitTurn(attempt === 0 ? 0 : Math.min(4000, 600 * (2 ** (attempt - 1))));
         try {
+          const links = unsubscribeLinksFor(recipient.email);
           const delivery = await sendMarketingUpdate(recipient.email, {
             ...content,
             recipientId: recipient.id,
-            attachment
+            attachment,
+            unsubscribePageUrl: links.page,
+            unsubscribeApiUrl: links.api
           });
           if (!delivery.sent) throw new Error("Resend did not accept the creator update.");
           outcome = { sent: true, messageId: delivery.messageId || null };
@@ -768,7 +812,56 @@ function summarySql() {
        FROM lb_marketing_recipients r`;
 }
 
+async function recordMarketingUnsubscribe(token) {
+  const hash = emailHashFromUnsubscribeToken(token);
+  if (!hash) {
+    const error = createHttpError(400, "This unsubscribe link is invalid.");
+    throw error;
+  }
+  await pool.query(
+    `INSERT INTO lb_marketing_unsubscribes (email_hash)
+     VALUES ($1)
+     ON CONFLICT (email_hash) DO NOTHING`,
+    [hash]
+  );
+}
+
 export function registerMarketingUpdateRoutes(app) {
+  app.get(
+    "/api/marketing/unsubscribe",
+    rateLimit({ windowMs: 15 * 60 * 1000, max: 30 }),
+    (req, res) => {
+      try {
+        const token = typeof req.query?.token === "string" ? req.query.token : "";
+        if (!emailHashFromUnsubscribeToken(token)) {
+          return res.status(400).json({ error: "This unsubscribe link is invalid." });
+        }
+        const page = marketingUnsubscribeUrls(token).page;
+        return res.redirect(302, page);
+      } catch (error) {
+        return res.status(error.status || 500).json({ error: error.message || "Could not open the unsubscribe page." });
+      }
+    }
+  );
+
+  app.post(
+    "/api/marketing/unsubscribe",
+    rateLimit({ windowMs: 15 * 60 * 1000, max: 30 }),
+    async (req, res) => {
+      const token = typeof req.query?.token === "string" && req.query.token
+        ? req.query.token
+        : (typeof req.body?.token === "string" ? req.body.token : "");
+      try {
+        await recordMarketingUnsubscribe(token);
+        return res.json({ ok: true, unsubscribed: true });
+      } catch (error) {
+        if (error.status) return res.status(error.status).json({ error: error.message });
+        console.error("Creator update unsubscribe failed:", error.message);
+        return res.status(500).json({ error: "Could not unsubscribe this address." });
+      }
+    }
+  );
+
   app.get(
     "/api/admin/creator-access/marketing/summary",
     requireAuth,
@@ -842,10 +935,13 @@ export function registerMarketingUpdateRoutes(app) {
 
       let delivery;
       try {
+        const links = unsubscribeLinksFor(email);
         delivery = await sendMarketingUpdate(email, {
           ...created.content,
           recipientId: created.recipients[0].id,
-          attachment: pdfAttachment(marketingPdfFile(req))
+          attachment: pdfAttachment(marketingPdfFile(req)),
+          unsubscribePageUrl: links.page,
+          unsubscribeApiUrl: links.api
         });
         if (!delivery.sent) throw new Error("Creator update was not accepted by Resend.");
       } catch (error) {

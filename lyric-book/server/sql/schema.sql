@@ -301,6 +301,11 @@ CREATE TABLE IF NOT EXISTS lb_marketing_email_events (
 CREATE INDEX IF NOT EXISTS idx_lb_marketing_email_events_recipient_time
   ON lb_marketing_email_events(recipient_id, occurred_at DESC);
 
+CREATE TABLE IF NOT EXISTS lb_marketing_unsubscribes (
+  email_hash TEXT PRIMARY KEY,
+  unsubscribed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Collaborators on a lyric (sharing). One row per invited email per lyric.
 -- Handles both registered users (user_id set) and people who have no account
 -- yet (user_id stays NULL until they sign up with the invited email).

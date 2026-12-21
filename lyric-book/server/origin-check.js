@@ -2,7 +2,8 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const WEBHOOK_PATHS = new Set([
   "/api/stripe/webhook",
   "/api/paystack/webhook",
-  "/api/resend/webhook"
+  "/api/resend/webhook",
+  "/api/marketing/unsubscribe"
 ]);
 const ANALYTICS_PATHS = new Set(["/api/analytics/event"]);
 
