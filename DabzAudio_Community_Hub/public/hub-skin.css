@@ -524,6 +524,29 @@ body{
     padding:12px;
     padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));
   }
+  .layout.no-sidebar{
+    max-width:none;
+    padding:8px 4px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .layout.no-sidebar .feed{
+    padding:10px 6px 12px;
+    border-radius:18px;
+  }
+  .layout.no-sidebar .feedHead{
+    padding:0 4px;
+  }
+  .layout.no-sidebar .posts{gap:10px}
+  .layout.no-sidebar .post{
+    padding:12px 12px 14px;
+    border-radius:16px;
+  }
+  .layout.no-sidebar .post h3{
+    margin:8px 0 8px;
+    line-height:1.28;
+  }
+  .layout.no-sidebar .post p{
+    line-height:1.5;
+  }
   .layout.single,
   .album-page{
     padding-top:calc(12px + env(safe-area-inset-top, 0px));
