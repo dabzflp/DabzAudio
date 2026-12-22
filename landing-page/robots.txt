@@ -9,4 +9,4 @@ Disallow: /lyric-book/sign.html
 Disallow: /lyric-book/invoice.html
 Disallow: /lyric-book/contract.html
 
-Sitemap: https://dabzflp.com/sitemap.xml
+Sitemap: https://dabzaudio.com/sitemap.xml

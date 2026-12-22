@@ -143,7 +143,7 @@ body{
     align-items:stretch;
     gap:12px;
   }
-  .feedHead h2{order:1}
+  .feedHead :is(h1, h2){order:1}
   .chips{order:2}
   .feedTools{order:3}
 }
@@ -205,7 +205,7 @@ body{
   align-items:center;
   gap:10px 12px;
 }
-.feedHead h2{margin:0; min-width:0}
+.feedHead :is(h1, h2){margin:0; min-width:0; font-size:22px; line-height:1.2}
 .chips{
   grid-column:1 / -1;
   display:flex;
@@ -520,37 +520,43 @@ body{
     padding-left:max(12px, env(safe-area-inset-left, 0px));
     padding-right:max(12px, env(safe-area-inset-right, 0px));
   }
-  .layout{
-    padding:12px;
-    padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));
-  }
+  .layout,
   .layout.no-sidebar{
     max-width:none;
     padding:8px 4px calc(10px + env(safe-area-inset-bottom, 0px));
   }
-  .layout.no-sidebar .feed{
+  .feed,
+  .panel{
     padding:10px 6px 12px;
     border-radius:18px;
   }
-  .layout.no-sidebar .feedHead{
+  .composer{padding:10px 8px}
+  .feedHead{
     padding:0 4px;
   }
-  .layout.no-sidebar .posts{gap:10px}
-  .layout.no-sidebar .post{
+  .posts{gap:10px}
+  .post:not(.album-post){
     padding:12px 12px 14px;
     border-radius:16px;
   }
-  .layout.no-sidebar .post h3{
+  .post:not(.album-post) h3{
     margin:8px 0 8px;
     line-height:1.28;
   }
-  .layout.no-sidebar .post p{
+  .post:not(.album-post) p{
     line-height:1.5;
   }
   .layout.single,
   .album-page{
-    padding-top:calc(12px + env(safe-area-inset-top, 0px));
-    padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-top:calc(8px + env(safe-area-inset-top, 0px));
+    padding-right:4px;
+    padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px));
+    padding-left:4px;
+  }
+  .album-card-public{
+    max-width:none;
+    padding:10px 8px;
+    border-radius:18px;
   }
   .tabs{flex:0 0 auto}
   .brand{min-width:0}

@@ -71,6 +71,11 @@ body {
   margin: auto;
 }
 
+.tool-intro { margin-bottom: 1.5rem; }
+.tool-intro h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.15; color: #fff; }
+.tool-intro p, .info p { color: #d7d7d7; line-height: 1.5; }
+.tool-related a { color: var(--accent-color); }
+
 .bpm-section {
   display: flex;
   gap: 1rem;

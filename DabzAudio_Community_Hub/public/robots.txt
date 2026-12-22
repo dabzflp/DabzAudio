@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin.html
 
-Sitemap: https://dabzflp.com/community-hub/sitemap.xml
+Sitemap: https://dabzaudio.com/community-hub/sitemap.xml

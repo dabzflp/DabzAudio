@@ -146,7 +146,7 @@
       keywords: ["community", "hub", "forum", "connect", "network", "other artists", "social"],
       answer:
         "The <strong>Community Hub</strong> is where DabzAudio artists connect: a <strong>forum</strong> to ask production questions (mixing, mastering, DAWs, plugins…) and a <strong>blog</strong> with tips and updates. " +
-        "<a href='https://dabzflp.com/community-hub' target='_blank' rel='noopener'>Visit the Community Hub →</a>"
+        "<a href='/community-hub/'>Visit the Community Hub →</a>"
     },
     {
       id: "assets",

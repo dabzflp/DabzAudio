@@ -1171,8 +1171,7 @@
 
   function hubApiBase() {
     if (["localhost", "127.0.0.1"].includes(location.hostname)) return "http://localhost:3000";
-    if (location.hostname === "dabzflp.com" || location.hostname === "www.dabzflp.com") return "/community-hub";
-    return "https://dabzflp.com/community-hub";
+    return "/community-hub";
   }
 
   function hubToken() {

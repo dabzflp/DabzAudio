@@ -15,3 +15,8 @@
 # and loop. Matching the proxy first means the slashed URL is served directly.
 /community-hub/*  https://community-hub-production-ee48.up.railway.app/:splat  200!
 /community-hub    /community-hub/  301!
+
+# One canonical address for the public pages that also exist as .html files.
+/index.html    /  301
+/privacy.html  /privacy  301
+/cookies.html  /cookies  301

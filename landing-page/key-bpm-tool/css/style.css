@@ -73,6 +73,13 @@ body {
 
 /* Layout */
 .container { display:grid; grid-template-columns: 1fr 340px; gap: 20px; align-items:start; }
+.tool-intro, .tool-help { grid-column: 1 / -1; }
+.tool-intro h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.15; }
+.tool-intro p, .tool-help p { margin: 0; color: var(--muted); line-height: 1.5; }
+.tool-help { margin-top: 4px; }
+.tool-help h2 { margin: 0 0 8px; font-size: 20px; }
+.tool-related { margin-top: 10px; }
+.tool-related a { color: var(--orange); }
 .uploader { background: var(--card-bg); padding:18px; border-radius:12px; box-shadow: 0 6px 18px rgba(0,0,0,0.6); }
 .results { display:flex; flex-direction:column; gap:12px; }
 
